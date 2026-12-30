@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>بوابة الدفع - المدينة الافتراضية التفاعلية</title>
+    <style>
+        body { font-family: Tahoma, sans-serif; background: #0f172a; color: #f8fafc; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
+        .container { background: #1e293b; padding: 30px; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.5); width: 100%; max-width: 400px; text-align: center; }
+        h2 { color: #38bdf8; margin-bottom: 20px; }
+        .package { background: #334155; padding: 15px; margin: 10px 0; border-radius: 8px; cursor: pointer; border: 2px solid transparent; transition: 0.3s; }
+        .package:hover, .package.active { border-color: #38bdf8; background: #475569; }
+        button { background: #22c55e; color: white; border: none; padding: 12px 20px; width: 100%; border-radius: 8px; font-size: 16px; cursor: pointer; margin-top: 20px; font-weight: bold; }
+        button:hover { background: #16a34a; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h2>اختر باقة اللوحات الإعلانية</h2>
+        <div class="package" onclick="selectPackage(1, 6)">
+            <h3>لوحة واحدة</h3>
+            <p>السعر: 6 دولار</p>
+        </div>
+        <div class="package active" onclick="selectPackage(3, 15)">
+            <h3>عرض 3 لوحات (الأكثر طلباً)</h3>
+            <p>السعر: 15 دولار (وفر 3$!)</p>
+        </div>
+        <button onclick="processPayment()">إتمام الدفع الآمن (Polygon / PayPal)</button>
+    </div>
+    <script>
+        let selectedPrice = 15;
+        function deselectAll() { document.querySelectorAll('.package').forEach(p => p.classList.remove('active')); }
+        function selectPackage(count, price) {
+            deselectAll();
+            event.currentTarget.classList.add('active');
+            selectedPrice = price;
+        }
+        function processPayment() {
+            alert('جاري توجيهك لبوابة الدفع الآمنة بقيمة: ' + selectedPrice + '$ عبر Supabase Edge Functions');
+        }
+    </script>
+</body>
+</html>
