@@ -1,564 +1,30 @@
-<!DOCTYPE html>
-<html lang="ar" dir="rtl">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>محرر المدن ثلاثي الأبعاد — نوار ناعم (Soft Noir 3D Level Editor)</title>
-  <style>
-    :root {
-      --bg-panel: rgba(16, 18, 24, 0.88);
-      --bg-card: rgba(28, 32, 42, 0.82);
-      --border: rgba(255, 255, 255, 0.14);
-      --accent: #e05a47;
-      --accent-gold: #f5b95a;
-      --text: #f3f4f6;
-      --muted: #9ca3af;
-      --radius: 10px;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body {
-      width: 100%; height: 100%; overflow: hidden;
-      font-family: "Segoe UI", Tahoma, Arial, sans-serif;
-      background: #111318; color: var(--text);
-      user-select: none;
-    }
-    #canvas-wrap { position: fixed; inset: 0; }
-
-    /* Top Bar */
-    #topbar {
-      position: fixed; top: 10px; left: 10px; right: 10px; z-index: 20;
-      display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
-      pointer-events: none;
-    }
-    .panel {
-      pointer-events: auto;
-      background: var(--bg-panel); backdrop-filter: blur(10px);
-      border: 1px solid var(--border); border-radius: var(--radius);
-      padding: 6px 10px; display: flex; align-items: center; gap: 6px;
-      box-shadow: 0 8px 24px rgba(0,0,0,0.35);
-    }
-    button, select, input[type="text"], input[type="password"] {
-      background: var(--bg-card); color: var(--text);
-      border: 1px solid var(--border); border-radius: 7px;
-      padding: 6px 10px; font-size: 12.5px; cursor: pointer;
-      transition: 0.15s ease;
-    }
-    button:hover { border-color: var(--accent-gold); transform: translateY(-1px); }
-    button.active { background: var(--accent); border-color: #ff8a7a; color: #fff; font-weight: 600; }
-    button.gold { background: rgba(245,185,90,0.2); border-color: var(--accent-gold); color: var(--accent-gold); }
-
-    /* Sidebar */
-    #sidebar {
-      position: fixed; top: 64px; right: 10px; bottom: 10px; width: 290px; z-index: 18;
-      background: var(--bg-panel); backdrop-filter: blur(10px);
-      border: 1px solid var(--border); border-radius: var(--radius);
-      display: flex; flex-direction: column; overflow: hidden;
-      transition: transform 0.2s ease;
-    }
-    #sidebar.hidden { transform: translateX(115%); pointer-events: none; }
-    .sb-head { padding: 10px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
-    .cats { display: flex; flex-wrap: wrap; gap: 4px; }
-    .cats button { padding: 4px 7px; font-size: 11px; }
-    .asset-list {
-      flex: 1; overflow-y: auto; padding: 8px;
-      display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
-      align-content: start;
-    }
-    .asset-btn {
-      display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
-      padding: 8px; text-align: right; border-radius: 8px;
-    }
-    .asset-btn small { color: var(--muted); font-size: 10px; }
-    .sb-foot { padding: 10px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
-    .row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-    .row input[type="range"] { width: 120px; accent-color: var(--accent-gold); }
-
-    /* 2D Zoom Controls */
-    #zoom-controls {
-      position: fixed; bottom: 16px; left: 16px; z-index: 22;
-      display: none; flex-direction: column; gap: 6px;
-    }
-    #zoom-controls.visible { display: flex; }
-
-    /* Q Quick Menu */
-    #q-menu {
-      position: fixed; inset: 0; z-index: 40; display: none;
-      align-items: center; justify-content: center;
-      background: rgba(0,0,0,0.55); backdrop-filter: blur(4px);
-    }
-    #q-menu.open { display: flex; }
-    .q-box {
-      width: min(760px, 94vw); max-height: 82vh;
-      background: var(--bg-panel); border: 1px solid var(--accent-gold);
-      border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px;
-    }
-    .q-grid {
-      display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-      gap: 8px; overflow-y: auto; padding: 4px;
-    }
-
-    /* Modals */
-    .modal {
-      position: fixed; inset: 0; z-index: 50; display: none;
-      align-items: center; justify-content: center;
-      background: rgba(0,0,0,0.65);
-    }
-    .modal.open { display: flex; }
-    .modal-box {
-      width: min(680px, 94vw); max-height: 85vh;
-      background: var(--bg-panel); border: 1px solid var(--border);
-      border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px;
-    }
-    textarea {
-      width: 100%; height: 280px; background: #0c0e13; color: #e5e7eb;
-      border: 1px solid var(--border); border-radius: 8px; padding: 10px;
-      font-family: monospace; font-size: 12px; direction: ltr; text-align: left;
-    }
-
-    /* HUD & Crosshair */
-    #hud {
-      position: fixed; bottom: 14px; right: 312px; z-index: 15;
-      background: var(--bg-panel); border: 1px solid var(--border);
-      border-radius: 8px; padding: 6px 10px; font-size: 11.5px; color: var(--muted);
-      transition: right 0.2s ease;
-    }
-    body.sidebar-closed #hud { right: 14px; }
-    #crosshair {
-      position: fixed; left: 50%; top: 50%; width: 10px; height: 10px;
-      margin: -5px 0 0 -5px; border: 1.5px solid rgba(255,255,255,0.85);
-      border-radius: 50%; pointer-events: none; z-index: 25; display: none;
-    }
-    #toast {
-      position: fixed; top: 64px; left: 50%; transform: translateX(-50%);
-      z-index: 60; background: #181c24; border: 1px solid var(--accent-gold);
-      color: var(--accent-gold); padding: 7px 14px; border-radius: 8px;
-      font-size: 12.5px; display: none;
-    }
-  </style>
-  <script type="importmap">
-  {
-    "imports": {
-      "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
-      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
-    }
-  }
-  </script>
-</head>
-<body class="sidebar-closed">
-  <div id="canvas-wrap"></div>
-  <div id="crosshair"></div>
-  <div id="toast"></div>
-
-  <!-- Top Bar -->
-  <div id="topbar">
-    <div class="panel">
-      <button id="btn-mode-play" class="active">وضع اللعب والاستكشاف</button>
-      <button id="btn-mode-host">وضع الهوست / البناء</button>
-      <button id="btn-toggle-sidebar" style="display:none;">القائمة</button>
-    </div>
-    <div class="panel" id="host-tools" style="display:none;">
-      <button id="btn-view-2d">مخطط 2D</button>
-      <button id="btn-style-noir">معاينة النوار الناعمة</button>
-      <button id="btn-night-mode">الليل: تلقائي</button>
-      <button id="btn-tool-drag" class="active">سحب A→B</button>
-      <button id="btn-tool-single">فردي</button>
-      <button id="btn-tool-move">إزاحة</button>
-      <button id="btn-tool-rot">تدوير</button>
-      <button id="btn-tool-del">حذف (X)</button>
-      <button id="btn-undo">تراجع</button>
-      <button id="btn-redo">إعادة</button>
-      <button id="btn-q-menu" class="gold">قائمة Q</button>
-    </div>
-    <div class="panel" id="io-tools" style="display:none;">
-      <button id="btn-save-json" class="gold">حفظ الخريطة (JSON)</button>
-      <button id="btn-load-json">استيراد JSON</button>
-    </div>
-  </div>
-
-  <!-- Sidebar -->
-  <aside id="sidebar" class="hidden">
-    <div class="sb-head">
-      <div class="row">
-        <strong>المواد بالعربية</strong>
-        <span id="selected-name" style="color:var(--accent-gold);font-size:11.5px;">—</span>
-      </div>
-      <div class="cats" id="category-tabs"></div>
-    </div>
-    <div class="asset-list" id="asset-list"></div>
-    <div class="sb-foot">
-      <div class="row">
-        <span>الدوران (R = +90°)</span>
-        <span id="rot-label">0°</span>
-      </div>
-      <div class="row">
-        <button id="btn-rot-snap">سناب 90°: مفعل</button>
-        <button id="btn-grid-snap">شبكة: مفعل</button>
-      </div>
-      <div class="row">
-        <span>الارتفاع (Y)</span>
-        <input type="range" id="elev-slider" min="0" max="24" step="0.5" value="0" />
-      </div>
-      <div class="row">
-        <span>كثافة الضباب</span>
-        <input type="range" id="fog-slider" min="0" max="0.035" step="0.001" value="0.008" />
-      </div>
-      <div class="row">
-        <span>الالتحام (Weld)</span>
-        <button id="btn-weld-toggle" class="active">مفعل (0.005)</button>
-      </div>
-    </div>
-  </aside>
-
-  <!-- 2D Zoom Controls -->
-  <div id="zoom-controls" class="panel">
-    <button id="btn-zoom-in" title="تكبير">+</button>
-    <button id="btn-zoom-reset" title="إعادة ضبط">100%</button>
-    <button id="btn-zoom-out" title="تصغير">−</button>
-  </div>
-
-  <!-- HUD -->
-  <div id="hud">جاهز — اضغط "وضع الهوست / البناء" لتسجيل الدخول والبدء.</div>
-
-  <!-- Q Quick Menu -->
-  <div id="q-menu">
-    <div class="q-box">
-      <div class="row">
-        <strong>لائحة البناء السريعة (Q)</strong>
-        <input type="text" id="q-search" placeholder="ابحث عن عنصر..." style="width:220px;" />
-        <button id="q-close">إغلاق (Esc)</button>
-      </div>
-      <div class="row" id="q-recents" style="justify-content:flex-start;flex-wrap:wrap;"></div>
-      <div class="cats" id="q-cats"></div>
-      <div class="q-grid" id="q-grid"></div>
-    </div>
-  </div>
-
-  <!-- Host Login Modal -->
-  <div id="login-modal" class="modal">
-    <div class="modal-box" style="max-width:380px;">
-      <h3>تسجيل دخول الهوست / البناء</h3>
-      <p style="color:var(--muted);font-size:12.5px;">أدخل رمز الهوست (الافتراضي: <b>host</b>) أو اضغط دخول سريع.</p>
-      <input type="password" id="host-pass" placeholder="رمز الهوست" value="host" />
-      <div class="row" style="justify-content:flex-end;">
-        <button id="login-cancel">إلغاء</button>
-        <button id="login-quick" class="gold">دخول سريع</button>
-        <button id="login-submit" class="active">دخول</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- JSON Modal -->
-  <div id="json-modal" class="modal">
-    <div class="modal-box">
-      <div class="row">
-        <strong id="json-title">تصدير / استيراد الخريطة (JSON)</strong>
-        <button id="json-close">إغلاق</button>
-      </div>
-      <textarea id="json-area" spellcheck="false"></textarea>
-      <div class="row" style="justify-content:flex-end;flex-wrap:wrap;">
-        <button id="json-copy">نسخ الكود</button>
-        <button id="json-download">تحميل ملف .json</button>
-        <button id="json-apply" class="gold" style="display:none;">تطبيق وبناء المدينة</button>
-      </div>
-    </div>
-  </div>
-
-  <script type="module">
-    import * as THREE from 'three';
-    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-    import { TransformControls } from 'three/addons/controls/TransformControls.js';
-    import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-    import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-    import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-
-    const STORAGE_KEY = 'soft_noir_city_draft_v1';
-    const GRID_SIZE = 2.0;
-
-    const CATEGORIES = [
-      { id: 'all', label: 'الكل' },
-      { id: 'walls', label: 'الجدران' },
-      { id: 'buildings', label: 'المباني' },
-      { id: 'shops', label: 'المحلات' },
-      { id: 'streets', label: 'الأزقة والشوارع' },
-      { id: 'parks', label: 'الأرصفة والحدائق' },
-      { id: 'lighting', label: 'الإضاءة والضباب' },
-      { id: 'vehicles', label: 'الطبيعة والمركبات' },
-      { id: 'infra', label: 'الجسور والبنية' }
-    ];
-
-    const ASSETS = [
-      // الجدران
+// ... existing code ...
       { id: 'wall_straight', name: 'جدار مستقيم', cat: 'walls', size: [4, 3.2, 0.5], color: 0x262a34, weldable: true, solid: true },
       { id: 'wall_low', name: 'جدار منخفض', cat: 'walls', size: [4, 1.3, 0.5], color: 0x343946, weldable: true, solid: true },
       { id: 'wall_alley', name: 'جدار زقاق', cat: 'walls', size: [4, 4.5, 0.55], color: 0x1d2028, weldable: true, solid: true },
       { id: 'fence_rail', name: 'سياج حديدي', cat: 'walls', size: [4, 1.4, 0.25], color: 0x4b5563, weldable: true, solid: true },
-      // المباني
-      { id: 'skyscraper_deco', name: 'ناطحة سحاب ديكو', cat: 'buildings', size: [10, 28, 10], color: 0x171a22, solid: true, emissiveWindows: true },
-      { id: 'building_house', name: 'منزل سكني', cat: 'buildings', size: [8, 7.5, 8], color: 0x2c303a, solid: true, emissiveWindows: true },
-      { id: 'roof_slab', name: 'سطح وقوس', cat: 'buildings', size: [8, 1.2, 8], color: 0x3b2328, weldable: true, solid: true },
-      { id: 'balcony_unit', name: 'شرفة بارزة', cat: 'buildings', size: [4, 1.2, 2], color: 0x3f4554, solid: true },
-      { id: 'stairs_block', name: 'درج خارجي', cat: 'buildings', size: [3, 3, 4], color: 0x525866, solid: true },
-      // المحلات القابلة للدخول
-      { id: 'shop_enterable', name: 'محل قابل للدخول', cat: 'shops', size: [8, 4.4, 8], color: 0x252832, solid: false, enterableShop: true, doorway: { width: 2.2, depth: 8, offsetZ: 3.6 }, interior: { roomBounds: [-3.4, 3.4, -3.4, 3.4], counter: { x: 0, z: -2.0, w: 3.8, d: 1.0, h: 1.1 } } },
-      // الأزقة والشوارع
-      { id: 'road_straight', name: 'شارع رئيسي', cat: 'streets', size: [8, 0.2, 8], color: 0x1f232b, weldable: true, solid: false },
-      { id: 'alley_narrow', name: 'زقاق ضيق', cat: 'streets', size: [4, 0.2, 8], color: 0x181b22, weldable: true, solid: false },
-      { id: 'road_inter', name: 'تقاطع طرق', cat: 'streets', size: [10, 0.2, 10], color: 0x1c2028, solid: false },
-      { id: 'crosswalk', name: 'ممر مشاة', cat: 'streets', size: [6, 0.22, 3], color: 0x383e4a, solid: false },
-      { id: 'curb_edge', name: 'حافة / مصد', cat: 'streets', size: [4, 0.35, 0.6], color: 0x6b7280, weldable: true, solid: true },
-      // الأرصفة والحدائق
-      { id: 'sidewalk_tile', name: 'رصيف', cat: 'parks', size: [4, 0.3, 4], color: 0x4b5262, weldable: true, solid: false },
-      { id: 'grass_patch', name: 'رقعة عشب', cat: 'parks', size: [6, 0.25, 6], color: 0x264234, solid: false },
-      { id: 'park_garden', name: 'حديقة صغيرة', cat: 'parks', size: [12, 0.3, 12], color: 0x1f3a2e, solid: false },
-      { id: 'bench_noir', name: 'مقعد حديقة', cat: 'parks', size: [2.2, 0.9, 0.8], color: 0x5c3a28, solid: true },
-      { id: 'fountain_round', name: 'نافورة مياه', cat: 'parks', size: [4, 1.4, 4], color: 0x4c5a6b, solid: true },
-      // الإضاءة والضباب
-      { id: 'streetlight', name: 'مصباح شارع', cat: 'lighting', size: [0.6, 5.5, 0.6], color: 0x374151, weldable: true, solid: true, nightLight: true },
-      { id: 'neon_sign', name: 'لافتة نيون', cat: 'lighting', size: [3.2, 1.2, 0.4], color: 0x1c1924, solid: false, neon: true },
-      { id: 'fog_zone', name: 'منطقة ضباب', cat: 'lighting', size: [12, 6, 12], color: 0x9ca3af, solid: false, fogZone: true, fogDensity: 0.04, fogColor: '#7a2c38' },
-      // الطبيعة والمركبات
-      { id: 'tree_noir', name: 'شجرة', cat: 'vehicles', size: [2.4, 5.2, 2.4], color: 0x2d4a3a, weldable: true, solid: true },
-      { id: 'bush_hedge', name: 'شجيرة', cat: 'vehicles', size: [2.2, 1.4, 2.2], color: 0x253d30, solid: true },
-      { id: 'car_classic', name: 'سيارة كلاسيكية', cat: 'vehicles', size: [2.2, 1.6, 4.8], color: 0x6b2737, weldable: true, solid: true, nightLight: true },
-      // الجسور والبنية
-      { id: 'bridge_overpass', name: 'جسر علوي', cat: 'infra', size: [8, 1.4, 14], color: 0x333845, weldable: true, solid: true },
-      { id: 'track_elevated', name: 'مسار مرتفع', cat: 'infra', size: [6, 1.0, 12], color: 0x2a2f3b, weldable: true, solid: true },
-      { id: 'tunnel_arch', name: 'نفق قوسي', cat: 'infra', size: [8, 5.5, 10], color: 0x222630, solid: true },
-      { id: 'trash_bin', name: 'حاوية قمامة', cat: 'infra', size: [1.1, 1.3, 1.1], color: 0x374151, solid: true },
-      { id: 'manhole_cover', name: 'غطاء منهول', cat: 'infra', size: [1.2, 0.08, 1.2], color: 0x1f2937, solid: false }
-    ];
-
-    const ASSET_MAP = Object.fromEntries(ASSETS.map(a => [a.id, a]));
-
-    function showToast(msg) {
-      const el = document.getElementById('toast');
-      el.textContent = msg;
-      el.style.display = 'block';
-      clearTimeout(showToast._t);
-      showToast._t = setTimeout(() => { el.style.display = 'none'; }, 2200);
-    }
-
-    // 1. NightLightingManager
-    class NightLightingManager {
-      constructor(scene, renderer, composer) {
-        this.scene = scene;
-        this.renderer = renderer;
-        this.composer = composer;
-        this.mode = 'auto'; // 'auto' | 'on' | 'off'
-        this.noirPreview = false;
-        this.isNight = false;
-
-        this.hemi = new THREE.HemisphereLight(0xffffff, 0xd1d5db, 1.1);
-        this.scene.add(this.hemi);
-
-        this.dir = new THREE.DirectionalLight(0xfff7ed, 1.4);
-        this.dir.position.set(35, 55, 30);
-        this.dir.castShadow = true;
-        this.dir.shadow.mapSize.set(2048, 2048);
-        this.dir.shadow.radius = 4;
-        const d = 65;
-        this.dir.shadow.camera.left = -d;
-        this.dir.shadow.camera.right = d;
-        this.dir.shadow.camera.top = d;
-        this.dir.shadow.camera.bottom = -d;
-        this.scene.add(this.dir);
-
-        // Sky dome for Soft Noir
-        const skyGeo = new THREE.SphereGeometry(280, 24, 16);
-        const skyMat = new THREE.ShaderMaterial({
-          side: THREE.BackSide,
-          depthWrite: false,
-          uniforms: {
-            uTop: { value: new THREE.Color(0x0c0b12) },
-            uMid: { value: new THREE.Color(0x3b131d) },
-            uHorizon: { value: new THREE.Color(0x7c2632) }
-          },
-          vertexShader: `varying vec3 vPos; void main(){ vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-          fragmentShader: `
-            varying vec3 vPos;
-            uniform vec3 uTop, uMid, uHorizon;
-            void main(){
-              float h = clamp(normalize(vPos).y, 0.0, 1.0);
-              vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.35, h));
-              col = mix(col, uTop, smoothstep(0.35, 0.95, h));
-              gl_FragColor = vec4(col, 1.0);
-            }
-          `
-        });
-        this.skyDome = new THREE.Mesh(skyGeo, skyMat);
-        this.skyDome.visible = false;
-        this.scene.add(this.skyDome);
-
-        this.fogDensity = 0.008;
-        this.fogColor = 0x261218;
-        this.scene.fog = new THREE.FogExp2(0xe5e7eb, 0.0);
-      }
-
-      computeNight() {
-        if (this.mode === 'on') return true;
-        if (this.mode === 'off') return false;
-        return this.noirPreview;
-      }
-
-      apply(instancingManager) {
-        this.isNight = this.computeNight();
-        this.skyDome.visible = this.noirPreview;
-
-        if (this.noirPreview) {
-          this.scene.background = new THREE.Color(0x160c12);
-          this.hemi.color.setHex(0x8b5a6b);
-          this.hemi.groundColor.setHex(0x1a141c);
-          this.hemi.intensity = 0.65;
-          this.dir.color.setHex(0xffc999);
-          this.dir.intensity = 0.85;
-          this.scene.fog = new THREE.FogExp2(this.fogColor, this.fogDensity);
-        } else {
-          this.scene.background = new THREE.Color(0xf3f4f6);
-          this.hemi.color.setHex(0xffffff);
-          this.hemi.groundColor.setHex(0xd1d5db);
-          this.hemi.intensity = this.isNight ? 0.6 : 1.25;
-          this.dir.color.setHex(0xffffff);
-          this.dir.intensity = this.isNight ? 0.6 : 1.45;
-          this.scene.fog = new THREE.FogExp2(0xe5e7eb, this.isNight ? this.fogDensity * 0.6 : 0.0);
-        }
-
-        if (instancingManager) {
-          instancingManager.updateNightEmissives(this.isNight);
-        }
-      }
-    }
-
-    // 2. DynamicInstancingManager
-    class DynamicInstancingManager {
-      constructor(scene) {
-        this.scene = scene;
+// ... existing code ...
         this.pools = new Map(); // assetId -> { mesh, glowMesh, records: [] }
         this.shopGroups = new Map(); // id -> THREE.Group
         this.fogZones = new Map(); // id -> THREE.Mesh
+        this.wallChainMeshes = []; // unified wall-chain meshes for seamless single-piece walls
         this.emissiveMats = [];
         this.nightEmissiveMats = [];
       }
-
-      getOrCreatePool(asset) {
-        if (this.pools.has(asset.id)) return this.pools.get(asset.id);
-        const [w, h, d] = asset.size;
-        const geo = new THREE.BoxGeometry(w, h, d);
-        const mat = new THREE.MeshStandardMaterial({
-          color: asset.color,
-          roughness: 0.72,
-          metalness: 0.15
-        });
-        const maxInst = 1200;
-        const mesh = new THREE.InstancedMesh(geo, mat, maxInst);
-        mesh.count = 0;
-        mesh.castShadow = asset.id !== 'road_straight' && asset.id !== 'alley_narrow' && asset.id !== 'fog_zone';
-        mesh.receiveShadow = true;
-        this.scene.add(mesh);
-
-        let glowMesh = null;
-        if (asset.nightLight || asset.neon || asset.emissiveWindows) {
-          const glowGeo = asset.id === 'streetlight'
-            ? new THREE.SphereGeometry(0.45, 8, 8)
-            : new THREE.BoxGeometry(w * 0.85, Math.min(0.8, h * 0.25), d * 0.85);
-          const glowMat = new THREE.MeshStandardMaterial({
-            color: asset.neon ? 0xff4d6d : 0xffbe55,
-            emissive: asset.neon ? 0xff2a6d : 0xffa938,
-            emissiveIntensity: 0,
-            roughness: 0.2
-          });
-          glowMesh = new THREE.InstancedMesh(glowGeo, glowMat, maxInst);
-          glowMesh.count = 0;
-          this.scene.add(glowMesh);
-          this.nightEmissiveMats.push(glowMat);
-        }
-
-        const pool = { asset, mesh, glowMesh, records: [] };
-        this.pools.set(asset.id, pool);
-        return pool;
-      }
-
-      createEnterableShopGroup(item) {
-        const asset = ASSET_MAP[item.type];
-        const [w, h, d] = asset.size;
-        const wallT = 0.45;
-        const doorW = asset.doorway.width;
-        const group = new THREE.Group();
-        group.position.set(...item.position);
-        group.rotation.y = item.rotation[1] || 0;
-        group.scale.set(...item.scale);
-
-        const wallMat = new THREE.MeshStandardMaterial({ color: asset.color, roughness: 0.78 });
-        const floorMat = new THREE.MeshStandardMaterial({ color: 0x3b3532, roughness: 0.85 });
-        const counterMat = new THREE.MeshStandardMaterial({ color: 0x6b442a, roughness: 0.6 });
-
-        // Floor
-        const floor = new THREE.Mesh(new THREE.BoxGeometry(w, 0.25, d), floorMat);
-        floor.position.y = -h / 2 + 0.125;
-        floor.receiveShadow = true;
-        group.add(floor);
-
-        // Back wall
-        const back = new THREE.Mesh(new THREE.BoxGeometry(w, h, wallT), wallMat);
-        back.position.set(0, 0, -d / 2 + wallT / 2);
-        back.castShadow = true; back.receiveShadow = true;
-        group.add(back);
-
-        // Left & Right walls
-        const sideL = new THREE.Mesh(new THREE.BoxGeometry(wallT, h, d), wallMat);
-        sideL.position.set(-w / 2 + wallT / 2, 0, 0);
-        sideL.castShadow = true; sideL.receiveShadow = true;
-        group.add(sideL);
-
-        const sideR = new THREE.Mesh(new THREE.BoxGeometry(wallT, h, d), wallMat);
-        sideR.position.set(w / 2 - wallT / 2, 0, 0);
-        sideR.castShadow = true; sideR.receiveShadow = true;
-        group.add(sideR);
-
-        // Front wall with real doorway opening
-        const sideFrontW = (w - doorW) / 2;
-        const frontL = new THREE.Mesh(new THREE.BoxGeometry(sideFrontW, h, wallT), wallMat);
-        frontL.position.set(-doorW / 2 - sideFrontW / 2, 0, d / 2 - wallT / 2);
-        group.add(frontL);
-
-        const frontR = new THREE.Mesh(new THREE.BoxGeometry(sideFrontW, h, wallT), wallMat);
-        frontR.position.set(doorW / 2 + sideFrontW / 2, 0, d / 2 - wallT / 2);
-        group.add(frontR);
-
-        const lintelH = 1.1;
-        const lintel = new THREE.Mesh(new THREE.BoxGeometry(doorW, lintelH, wallT), wallMat);
-        lintel.position.set(0, h / 2 - lintelH / 2, d / 2 - wallT / 2);
-        group.add(lintel);
-
-        // Interior counter
-        const c = asset.interior.counter;
-        const counter = new THREE.Mesh(new THREE.BoxGeometry(c.w, c.h, c.d), counterMat);
-        counter.position.set(c.x, -h / 2 + c.h / 2 + 0.25, c.z);
-        counter.castShadow = true;
-        group.add(counter);
-
-        // Interior point light
-        const light = new THREE.PointLight(0xffc278, 0, 12);
-        light.position.set(0, h / 2 - 0.8, 0);
-        group.add(light);
-        group.userData.interiorLight = light;
-
-        this.scene.add(group);
-        this.shopGroups.set(item.id, group);
-      }
-
-      rebuild(items, isNight) {
-        for (const pool of this.pools.values()) {
-          pool.records = [];
-          pool.mesh.count = 0;
-          if (pool.glowMesh) pool.glowMesh.count = 0;
-        }
+// ... existing code ...
         for (const g of this.shopGroups.values()) this.scene.remove(g);
         this.shopGroups.clear();
         for (const m of this.fogZones.values()) this.scene.remove(m);
         this.fogZones.clear();
+        for (const m of this.wallChainMeshes) {
+          this.scene.remove(m);
+          m.geometry.dispose();
+        }
+        this.wallChainMeshes = [];
 
         const dummy = new THREE.Object3D();
         const glowDummy = new THREE.Object3D();
+        const wallChains = new Map(); // chainId -> items[]
 
         for (const item of items) {
           const asset = ASSET_MAP[item.type];
@@ -585,293 +51,155 @@
             continue;
           }
 
-          const pool = this.getOrCreatePool(asset);
-          const idx = pool.records.length;
-          pool.records.push(item);
-
-          dummy.position.set(...item.position);
-          dummy.rotation.set(...item.rotation);
-          dummy.scale.set(...item.scale);
-          dummy.updateMatrix();
-          pool.mesh.setMatrixAt(idx, dummy.matrix);
-          pool.mesh.count = idx + 1;
-
-          if (pool.glowMesh) {
-            const [, h, d] = asset.size;
-            glowDummy.position.set(
-              item.position[0],
-              item.position[1] + (asset.id === 'streetlight' ? h * 0.48 : 0),
-              item.position[2]
-            );
-            glowDummy.rotation.set(...item.rotation);
-            glowDummy.scale.set(...item.scale);
-            glowDummy.updateMatrix();
-            pool.glowMesh.setMatrixAt(idx, glowDummy.matrix);
-            pool.glowMesh.count = idx + 1;
+          // تجميع الجدران المتصلة في قطعة واحدة موحدة بدون فواصل أو تداخل وجوه
+          if (item.dragSegment && item.dragSegment.chainId && asset.cat === 'walls') {
+            const cid = item.dragSegment.chainId;
+            if (!wallChains.has(cid)) wallChains.set(cid, []);
+            wallChains.get(cid).push(item);
+            continue;
           }
-        }
 
+          const pool = this.getOrCreatePool(asset);
+// ... existing code ...
         for (const pool of this.pools.values()) {
           pool.mesh.instanceMatrix.needsUpdate = true;
           if (pool.glowMesh) pool.glowMesh.instanceMatrix.needsUpdate = true;
         }
+
+        // بناء الجدران المتصلة كقطعة واحدة مع أعمدة/مفاصل زوايا عند الالتقاء
+        for (const chainItems of wallChains.values()) {
+          this.buildUnifiedWallChain(chainItems, isNight);
+        }
+
         this.updateNightEmissives(isNight);
       }
 
+      buildUnifiedWallChain(chainItems, isNight) {
+        const sorted = chainItems.slice().sort((a, b) => (a.dragSegment.index || 0) - (b.dragSegment.index || 0));
+        const first = sorted[0];
+        const asset = ASSET_MAP[first.type];
+        if (!asset) return;
+
+        const mat = new THREE.MeshStandardMaterial({
+          color: asset.color,
+          roughness: 0.76,
+          metalness: 0.12
+        });
+
+        const baseGeo = new THREE.BoxGeometry(1, 1, 1);
+        const mergedPositions = [];
+        const mergedNormals = [];
+        const mergedIndices = [];
+        let vertexOffset = 0;
+
+        const posAttr = baseGeo.attributes.position;
+        const normAttr = baseGeo.attributes.normal;
+        const idxArr = baseGeo.index.array;
+
+        const m4 = new THREE.Matrix4();
+        const q = new THREE.Quaternion();
+        const e = new THREE.Euler();
+        const p = new THREE.Vector3();
+        const s = new THREE.Vector3();
+        const v = new THREE.Vector3();
+        const n = new THREE.Vector3();
+        const nMat = new THREE.Matrix3();
+
+        const pushBox = (px, py, pz, yaw, sx, sy, sz) => {
+          p.set(px, py, pz);
+          e.set(0, yaw, 0);
+          q.setFromEuler(e);
+          s.set(sx, sy, sz);
+          m4.compose(p, q, s);
+          nMat.getNormalMatrix(m4);
+
+          for (let i = 0; i < posAttr.count; i++) {
+            v.fromBufferAttribute(posAttr, i).applyMatrix4(m4);
+            mergedPositions.push(v.x, v.y, v.z);
+            n.fromBufferAttribute(normAttr, i).applyMatrix3(nMat).normalize();
+            mergedNormals.push(n.x, n.y, n.z);
+          }
+          for (let i = 0; i < idxArr.length; i++) {
+            mergedIndices.push(idxArr[i] + vertexOffset);
+          }
+          vertexOffset += posAttr.count;
+        };
+
+        for (const item of sorted) {
+          const seg = item.dragSegment;
+          const yaw = seg.lockedYaw ?? (item.rotation[1] || 0);
+          const len = seg.segmentLength ?? asset.size[0];
+          const thick = item.scale[2] ?? asset.size[2];
+          const h = item.scale[1] ?? asset.size[1];
+          pushBox(item.position[0], item.position[1], item.position[2], yaw, len, h, thick);
+
+          // مفصل زاوية/عمود تلقائي عند بداية ونهاية السلسلة لمنع أي فراغ عند التقاء الجدران
+          if (seg.index === 0 || seg.index === sorted.length - 1) {
+            const dir = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+            const endSign = seg.index === 0 ? -1 : 1;
+            const postPos = new THREE.Vector3(...item.position).addScaledVector(dir, endSign * (len * 0.5));
+            const postSize = Math.max(thick * 1.04, 0.52);
+            pushBox(postPos.x, item.position[1], postPos.z, yaw, postSize, h, postSize);
+          }
+        }
+
+        baseGeo.dispose();
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(mergedPositions, 3));
+        geo.setAttribute('normal', new THREE.Float32BufferAttribute(mergedNormals, 3));
+        geo.setIndex(mergedIndices);
+
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        this.scene.add(mesh);
+        this.wallChainMeshes.push(mesh);
+      }
+
       updateNightEmissives(isNight) {
-        for (const mat of this.nightEmissiveMats) {
-          mat.emissiveIntensity = isNight ? 2.2 : 0.05;
-        }
-        for (const g of this.shopGroups.values()) {
-          const light = g.userData.interiorLight;
-          if (light) light.intensity = isNight ? 3.2 : 0.6;
-        }
-      }
-    }
-
-    // 3. CollisionManager (supports enterable shop doorway pass-through + counter collision)
-    class CollisionManager {
-      constructor() {
-        this.solidBoxes = [];
-        this.shops = [];
-      }
-
-      rebuild(items) {
-        this.solidBoxes = [];
-        this.shops = [];
-
-        for (const item of items) {
-          const asset = ASSET_MAP[item.type];
-          if (!asset) continue;
-          const [w, h, d] = asset.size;
-          const sx = w * item.scale[0];
-          const sy = h * item.scale[1];
-          const sz = d * item.scale[2];
-          const [px, py, pz] = item.position;
-
-          if (asset.enterableShop) {
-            this.shops.push({
-              item, asset,
-              center: new THREE.Vector3(px, py, pz),
-              yaw: item.rotation[1] || 0,
-              w: sx, h: sy, d: sz
-            });
-            continue;
-          }
-
-          if (asset.solid) {
-            this.solidBoxes.push(new THREE.Box3(
-              new THREE.Vector3(px - sx / 2, py - sy / 2, pz - sz / 2),
-              new THREE.Vector3(px + sx / 2, py + sy / 2, pz + sz / 2)
-            ));
-          }
-        }
-      }
-
-      resolveMove(pos, radius = 0.55) {
-        const out = pos.clone();
-        const playerBox = new THREE.Box3(
-          new THREE.Vector3(out.x - radius, out.y - 1.6, out.z - radius),
-          new THREE.Vector3(out.x + radius, out.y + 0.2, out.z + radius)
-        );
-
-        for (const b of this.solidBoxes) {
-          if (playerBox.intersectsBox(b)) {
-            const dxL = Math.abs(playerBox.max.x - b.min.x);
-            const dxR = Math.abs(b.max.x - playerBox.min.x);
-            const dzF = Math.abs(playerBox.max.z - b.min.z);
-            const dzB = Math.abs(b.max.z - playerBox.min.z);
-            const m = Math.min(dxL, dxR, dzF, dzB);
-            if (m === dxL) out.x = b.min.x - radius;
-            else if (m === dxR) out.x = b.max.x + radius;
-            else if (m === dzF) out.z = b.min.z - radius;
-            else out.z = b.max.z + radius;
-          }
-        }
-
-        // Enterable shop collision (walls with doorway opening + interior counter)
-        for (const s of this.shops) {
-          const local = out.clone().sub(s.center).applyAxisAngle(new THREE.Vector3(0, 1, 0), -s.yaw);
-          const hw = s.w / 2, hd = s.d / 2, wallT = 0.45, doorW = s.asset.doorway.width;
-
-          if (Math.abs(local.x) < hw + radius && Math.abs(local.z) < hd + radius) {
-            // Back wall
-            if (local.z < -hd + wallT + radius) local.z = -hd + wallT + radius;
-            // Left/Right walls
-            if (local.x < -hw + wallT + radius) local.x = -hw + wallT + radius;
-            if (local.x > hw - wallT - radius) local.x = hw - wallT - radius;
-            // Front wall (allow doorway pass-through)
-            if (local.z > hd - wallT - radius && Math.abs(local.x) > doorW / 2 - radius * 0.4) {
-              local.z = hd - wallT - radius;
-            }
-            // Counter collision
-            const c = s.asset.interior.counter;
-            if (Math.abs(local.x - c.x) < c.w / 2 + radius && Math.abs(local.z - c.z) < c.d / 2 + radius) {
-              local.z = c.z + c.d / 2 + radius;
-            }
-            out.copy(local.applyAxisAngle(new THREE.Vector3(0, 1, 0), s.yaw).add(s.center));
-          }
-        }
-        return out;
-      }
-    }
-
-    // 4. Main App Setup
-    const wrap = document.getElementById('canvas-wrap');
-    const scene = new THREE.Scene();
-    const camera3D = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.2, 500);
-    camera3D.position.set(0, 16, 36);
-
-    const frustumSize = 55;
-    const aspect = innerWidth / innerHeight;
-    const camera2D = new THREE.OrthographicCamera(
-      -frustumSize * aspect / 2, frustumSize * aspect / 2,
-      frustumSize / 2, -frustumSize / 2, 0.1, 400
-    );
-    camera2D.position.set(0, 120, 0);
-    camera2D.up.set(0, 0, -1);
-    camera2D.lookAt(0, 0, 0);
-
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setSize(innerWidth, innerHeight);
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    wrap.appendChild(renderer.domElement);
-
-    const composer = new EffectComposer(renderer);
-    composer.addPass(new RenderPass(scene, camera3D));
-    const bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.45, 0.4, 0.85);
-    composer.addPass(bloomPass);
-
-    const lighting = new NightLightingManager(scene, renderer, composer);
-    const instancing = new DynamicInstancingManager(scene);
-    const collisions = new CollisionManager();
-
-    // Base grid & ground plane
-    const groundPlane = new THREE.Mesh(
-      new THREE.PlaneGeometry(400, 400),
-      new THREE.MeshStandardMaterial({ color: 0xf3f4f6, roughness: 0.95 })
-    );
-    groundPlane.rotation.x = -Math.PI / 2;
-    groundPlane.receiveShadow = true;
-    scene.add(groundPlane);
-
-    const gridHelper = new THREE.GridHelper(240, 120, 0x9ca3af, 0xd1d5db);
-    gridHelper.position.y = 0.02;
-    scene.add(gridHelper);
-
-    // Controls & Gizmos
-    const orbit = new OrbitControls(camera3D, renderer.domElement);
-    orbit.enableDamping = true;
-    orbit.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE };
-
-    const gizmo = new TransformControls(camera3D, renderer.domElement);
-    scene.add(gizmo);
-    const gizmoProxy = new THREE.Object3D();
-    scene.add(gizmoProxy);
-    gizmo.attach(gizmoProxy);
-    gizmo.visible = false;
-
-    // State
-    const state = {
-      isHost: false,
-      mode: 'play', // 'play' | 'host'
-      view2D: false,
-      zoom2D: 1.0,
-      tool: 'drag', // 'drag' | 'single' | 'move' | 'rot' | 'del'
-      selectedAsset: 'wall_straight',
-      rotationY: 0,
-      snap90: true,
-      gridSnap: true,
-      weldEnabled: true,
-      weldTol: 0.005,
-      elevation: 0,
-      items: [],
-      undoStack: [],
-      redoStack: [],
-      recents: ['wall_straight', 'shop_enterable', 'road_straight', 'streetlight', 'car_classic'],
-      selectedItemId: null,
-      anchorStart: null,
-      isDraggingAnchor: false,
-      pan2D: { active: false, lastX: 0, lastY: 0 }
-    };
-
-    // Ghost preview group
-    const ghostGroup = new THREE.Group();
-    const ghostMat = new THREE.MeshBasicMaterial({ color: 0xf5b95a, wireframe: true, transparent: true, opacity: 0.7 });
-    scene.add(ghostGroup);
-
-    function clearGhost() {
-      while (ghostGroup.children.length) ghostGroup.remove(ghostGroup.children[0]);
-    }
-
-    function snapVal(v) {
-      return state.gridSnap ? Math.round(v / GRID_SIZE) * GRID_SIZE : v;
-    }
-
-    function pushUndo() {
-      state.undoStack.push(JSON.stringify(state.items));
-      if (state.undoStack.length > 50) state.undoStack.shift();
-      state.redoStack = [];
-      saveDraft();
-    }
-
-    function commitItems(nextItems, recordUndo = true) {
-      if (recordUndo) pushUndo();
-      state.items = nextItems;
-      instancing.rebuild(state.items, lighting.isNight);
-      collisions.rebuild(state.items);
-      saveDraft();
-    }
-
-    function saveDraft() {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({
-          items: state.items,
-          noir: lighting.noirPreview,
-          nightMode: lighting.mode,
-          fogDensity: lighting.fogDensity
-        }));
-      } catch (_) {}
-    }
-
-    // Raycast onto ground
-    const raycaster = new THREE.Raycaster();
-    const pointer = new THREE.Vector2();
-    function getGroundHit(e) {
-      const rect = renderer.domElement.getBoundingClientRect();
-      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-      const cam = state.view2D ? camera2D : camera3D;
-      raycaster.setFromCamera(pointer, cam);
-      const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -state.elevation);
-      const pt = new THREE.Vector3();
-      if (!raycaster.ray.intersectPlane(plane, pt)) return null;
-      pt.x = snapVal(pt.x);
-      pt.z = snapVal(pt.z);
-      pt.y = state.elevation;
-      return pt;
-    }
-
+// ... existing code ...
     // Seamless locked-orientation Anchor-and-Drag builder
     function buildDragChain(startPt, endPt) {
       const asset = ASSET_MAP[state.selectedAsset];
       const [w, h, d] = asset.size;
       const yaw = state.rotationY;
-      const dirVec = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)).normalize();
+      // اتجاه التمدد يعتمد على زاوية الدوران المقفلة (بدون عكس أو تقابل الجدران)
+      const tangentVec = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)).normalize();
       const spanVec = new THREE.Vector3().subVectors(endPt, startPt);
-      const dist = spanVec.length();
-      const step = Math.max(2, asset.weldable ? Math.min(w, d) : Math.max(w, d));
-      const count = dist < 0.5 ? 1 : Math.max(1, Math.min(60, Math.round(dist / step)));
+      const projectedSpan = spanVec.dot(tangentVec);
+      const absSpan = Math.abs(projectedSpan);
+      const sign = projectedSpan >= 0 ? 1 : -1;
+      const dirVec = tangentVec.clone().multiplyScalar(sign);
+
       const weld = state.weldEnabled ? state.weldTol : 0;
+      const baseLen = Math.max(1.0, w);
+      const isWall = asset.cat === 'walls';
+      const chainId = `chain_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
+      if (absSpan < 0.5) {
+        const y = asset.enterableShop ? h / 2 : (asset.id === 'road_straight' || asset.id === 'alley_narrow' ? 0.1 : h / 2) + state.elevation;
+        return [{
+          id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()),
+          type: asset.id,
+          nameAr: asset.name,
+          position: [startPt.x, y, startPt.z],
+          rotation: [0, yaw, 0],
+          scale: isWall ? [baseLen, h, d] : [1 - weld, 1, 1 - weld],
+          dragSegment: { index: 0, count: 1, lockedYaw: yaw, segmentLength: baseLen, chainId: isWall ? chainId : null },
+          doorway: asset.doorway || null,
+          interior: asset.interior || null
+        }];
+      }
+
+      // حساب أطوال دقيقة متلاصقة من الطرف إلى الطرف بدون فواصل أو تراكب مزعج
+      const count = Math.max(1, Math.min(60, Math.round(absSpan / baseLen)));
+      const exactStep = absSpan / count;
+      const segLen = isWall ? (exactStep + weld) : Math.max(0.2, exactStep - weld);
 
       const created = [];
       for (let i = 0; i < count; i++) {
-        const offset = (i + 0.5) * (dist / count);
-        const p = dist < 0.5
-          ? startPt.clone()
-          : startPt.clone().addScaledVector(dirVec, offset);
+        const centerDist = (i + 0.5) * exactStep;
+        const p = startPt.clone().addScaledVector(dirVec, centerDist);
         const y = asset.enterableShop ? h / 2 : (asset.id === 'road_straight' || asset.id === 'alley_narrow' ? 0.1 : h / 2) + state.elevation;
         created.push({
           id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()),
@@ -879,8 +207,8 @@
           nameAr: asset.name,
           position: [p.x, y, p.z],
           rotation: [0, yaw, 0],
-          scale: [1 - weld, 1, 1 - weld],
-          dragSegment: { index: i, count, lockedYaw: yaw },
+          scale: isWall ? [segLen, h, d] : [segLen / baseLen, 1, 1 - weld],
+          dragSegment: { index: i, count, lockedYaw: yaw, segmentLength: segLen, chainId: isWall ? chainId : null },
           doorway: asset.doorway || null,
           interior: asset.interior || null
         });
@@ -895,507 +223,18 @@
       const [w, h, d] = asset.size;
       const segs = (state.tool === 'drag' && startPt && endPt)
         ? buildDragChain(startPt, endPt)
-        : [{ position: [endPt ? endPt.x : 0, h / 2 + state.elevation, endPt ? endPt.z : 0], rotation: [0, state.rotationY, 0], scale: [1, 1, 1] }];
+        : [{ position: [endPt ? endPt.x : 0, h / 2 + state.elevation, endPt ? endPt.z : 0], rotation: [0, state.rotationY, 0], scale: [1, 1, 1], dragSegment: { segmentLength: w } }];
 
       for (const s of segs) {
-        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), ghostMat);
+        const isWall = asset.cat === 'walls';
+        const geo = isWall
+          ? new THREE.BoxGeometry(s.dragSegment?.segmentLength ?? w, h, d)
+          : new THREE.BoxGeometry(w, h, d);
+        const mesh = new THREE.Mesh(geo, ghostMat);
         mesh.position.set(...s.position);
         mesh.rotation.set(...s.rotation);
-        mesh.scale.set(...s.scale);
+        if (!isWall) mesh.scale.set(...s.scale);
         ghostGroup.add(mesh);
       }
     }
-
-    // Pointer Events
-    renderer.domElement.addEventListener('pointermove', (e) => {
-      if (state.view2D && state.pan2D.active) {
-        const dx = e.clientX - state.pan2D.lastX;
-        const dy = e.clientY - state.pan2D.lastY;
-        state.pan2D.lastX = e.clientX;
-        state.pan2D.lastY = e.clientY;
-        const factor = (frustumSize / state.zoom2D) / innerHeight;
-        camera2D.position.x -= dx * factor;
-        camera2D.position.z -= dy * factor;
-        return;
-      }
-      if (state.mode !== 'host') return;
-      const pt = getGroundHit(e);
-      if (!pt) return;
-      if (state.isDraggingAnchor && state.anchorStart) {
-        updateGhost(state.anchorStart, pt);
-      } else {
-        updateGhost(null, pt);
-      }
-    });
-
-    renderer.domElement.addEventListener('pointerdown', (e) => {
-      if (state.view2D && (e.button === 1 || e.button === 2)) {
-        state.pan2D.active = true;
-        state.pan2D.lastX = e.clientX;
-        state.pan2D.lastY = e.clientY;
-        return;
-      }
-      if (state.mode !== 'host' || e.button !== 0) return;
-      const pt = getGroundHit(e);
-      if (!pt) return;
-
-      if (state.tool === 'del') {
-        let bestIdx = -1, bestDist = 4.5;
-        state.items.forEach((it, i) => {
-          const dist = Math.hypot(it.position[0] - pt.x, it.position[2] - pt.z);
-          if (dist < bestDist) { bestDist = dist; bestIdx = i; }
-        });
-        if (bestIdx >= 0) {
-          const next = state.items.slice();
-          next.splice(bestIdx, 1);
-          commitItems(next);
-          showToast('تم حذف العنصر');
-        }
-        return;
-      }
-
-      if (state.tool === 'move' || state.tool === 'rot') {
-        let best = null, bestDist = 5;
-        for (const it of state.items) {
-          const dist = Math.hypot(it.position[0] - pt.x, it.position[2] - pt.z);
-          if (dist < bestDist) { bestDist = dist; best = it; }
-        }
-        if (best) {
-          state.selectedItemId = best.id;
-          gizmoProxy.position.set(...best.position);
-          gizmoProxy.rotation.set(...best.rotation);
-          gizmo.setMode(state.tool === 'move' ? 'translate' : 'rotate');
-          gizmo.visible = true;
-        }
-        return;
-      }
-
-      if (state.tool === 'single') {
-        const seg = buildDragChain(pt, pt)[0];
-        commitItems([...state.items, seg]);
-        pushRecent(state.selectedAsset);
-        return;
-      }
-
-      if (state.tool === 'drag') {
-        state.anchorStart = pt.clone();
-        state.isDraggingAnchor = true;
-        updateGhost(state.anchorStart, pt);
-      }
-    });
-
-    window.addEventListener('pointerup', (e) => {
-      state.pan2D.active = false;
-      if (state.mode !== 'host' || !state.isDraggingAnchor || !state.anchorStart) return;
-      const pt = getGroundHit(e) || state.anchorStart;
-      const chain = buildDragChain(state.anchorStart, pt);
-      commitItems([...state.items, ...chain]);
-      pushRecent(state.selectedAsset);
-      state.isDraggingAnchor = false;
-      state.anchorStart = null;
-      clearGhost();
-    });
-
-    renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
-
-    // 2D Zoom to cursor
-    renderer.domElement.addEventListener('wheel', (e) => {
-      if (!state.view2D || state.mode !== 'host') return;
-      e.preventDefault();
-      const factor = e.deltaY < 0 ? 1.12 : 0.89;
-      setZoom2D(state.zoom2D * factor);
-    }, { passive: false });
-
-    function setZoom2D(z) {
-      state.zoom2D = Math.max(0.35, Math.min(4.0, z));
-      const a = innerWidth / innerHeight;
-      const h = frustumSize / state.zoom2D;
-      camera2D.left = -h * a / 2;
-      camera2D.right = h * a / 2;
-      camera2D.top = h / 2;
-      camera2D.bottom = -h / 2;
-      camera2D.updateProjectionMatrix();
-      document.getElementById('btn-zoom-reset').textContent = `${Math.round(state.zoom2D * 100)}%`;
-    }
-
-    gizmo.addEventListener('objectChange', () => {
-      if (!state.selectedItemId) return;
-      const it = state.items.find(x => x.id === state.selectedItemId);
-      if (!it) return;
-      it.position = [gizmoProxy.position.x, gizmoProxy.position.y, gizmoProxy.position.z];
-      it.rotation = [gizmoProxy.rotation.x, gizmoProxy.rotation.y, gizmoProxy.rotation.z];
-      instancing.rebuild(state.items, lighting.isNight);
-      collisions.rebuild(state.items);
-    });
-
-    // Keyboard & Movement
-    const keys = new Set();
-    let yaw = 0, pitch = -0.25;
-    const playerPos = new THREE.Vector3(0, 2.2, 24);
-
-    window.addEventListener('keydown', (e) => {
-      if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
-      const k = e.key.toLowerCase();
-      keys.add(k);
-
-      if (k === 'q' && state.mode === 'host') {
-        toggleQMenu();
-        return;
-      }
-      if (k === 'escape') {
-        document.getElementById('q-menu').classList.remove('open');
-      }
-      if (state.mode === 'host') {
-        if (k === 'r') {
-          state.rotationY += state.snap90 ? Math.PI / 2 : Math.PI / 12;
-          document.getElementById('rot-label').textContent = `${Math.round((state.rotationY * 180 / Math.PI) % 360)}°`;
-        }
-        if (k === 'x') setTool('del');
-        if ((e.ctrlKey || e.metaKey) && k === 'z') {
-          e.preventDefault();
-          if (state.undoStack.length) {
-            state.redoStack.push(JSON.stringify(state.items));
-            state.items = JSON.parse(state.undoStack.pop());
-            instancing.rebuild(state.items, lighting.isNight);
-            collisions.rebuild(state.items);
-          }
-        }
-        if ((e.ctrlKey || e.metaKey) && k === 'y') {
-          e.preventDefault();
-          if (state.redoStack.length) {
-            state.undoStack.push(JSON.stringify(state.items));
-            state.items = JSON.parse(state.redoStack.pop());
-            instancing.rebuild(state.items, lighting.isNight);
-            collisions.rebuild(state.items);
-          }
-        }
-      }
-    });
-    window.addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
-
-    // UI Wiring
-    function setMode(mode) {
-      if (mode === 'host' && !state.isHost) {
-        document.getElementById('login-modal').classList.add('open');
-        return;
-      }
-      state.mode = mode;
-      const isHost = mode === 'host';
-      document.getElementById('btn-mode-play').classList.toggle('active', !isHost);
-      document.getElementById('btn-mode-host').classList.toggle('active', isHost);
-      document.getElementById('host-tools').style.display = isHost ? 'flex' : 'none';
-      document.getElementById('io-tools').style.display = isHost ? 'flex' : 'none';
-      document.getElementById('btn-toggle-sidebar').style.display = isHost ? 'inline-block' : 'none';
-      document.getElementById('sidebar').classList.toggle('hidden', !isHost);
-      document.body.classList.toggle('sidebar-closed', !isHost);
-      document.getElementById('crosshair').style.display = !isHost ? 'block' : 'none';
-      orbit.enabled = isHost && !state.view2D;
-      gizmo.visible = false;
-      clearGhost();
-      document.getElementById('hud').textContent = isHost
-        ? 'وضع الهوست: WASD للحركة، E/C للارتفاع، Q للقائمة السريعة، R للتدوير، سحب A→B للتلاحم.'
-        : 'وضع اللعب والاستكشاف: WASD للمشي، تصادم صلب، ويمكنك الدخول إلى المحلات عبر الباب.';
-    }
-
-    document.getElementById('btn-mode-play').onclick = () => setMode('play');
-    document.getElementById('btn-mode-host').onclick = () => setMode('host');
-    document.getElementById('login-cancel').onclick = () => document.getElementById('login-modal').classList.remove('open');
-    const unlockHost = () => {
-      state.isHost = true;
-      document.getElementById('login-modal').classList.remove('open');
-      setMode('host');
-      showToast('تم تفعيل وضع الهوست / البناء');
-    };
-    document.getElementById('login-quick').onclick = unlockHost;
-    document.getElementById('login-submit').onclick = () => {
-      if (document.getElementById('host-pass').value.trim()) unlockHost();
-    };
-
-    document.getElementById('btn-toggle-sidebar').onclick = () => {
-      const sb = document.getElementById('sidebar');
-      sb.classList.toggle('hidden');
-      document.body.classList.toggle('sidebar-closed', sb.classList.contains('hidden'));
-    };
-
-    document.getElementById('btn-view-2d').onclick = (e) => {
-      state.view2D = !state.view2D;
-      e.target.classList.toggle('active', state.view2D);
-      orbit.enabled = state.mode === 'host' && !state.view2D;
-      document.getElementById('zoom-controls').classList.toggle('visible', state.view2D && state.mode === 'host');
-    };
-    document.getElementById('btn-zoom-in').onclick = () => setZoom2D(state.zoom2D * 1.2);
-    document.getElementById('btn-zoom-out').onclick = () => setZoom2D(state.zoom2D * 0.8);
-    document.getElementById('btn-zoom-reset').onclick = () => { camera2D.position.set(0, 120, 0); setZoom2D(1); };
-
-    document.getElementById('btn-style-noir').onclick = (e) => {
-      lighting.noirPreview = !lighting.noirPreview;
-      e.target.classList.toggle('active', lighting.noirPreview);
-      lighting.apply(instancing);
-      saveDraft();
-    };
-
-    const nightCycle = ['auto', 'on', 'off'];
-    const nightLabels = { auto: 'الليل: تلقائي', on: 'الليل: تشغيل', off: 'الليل: إيقاف' };
-    document.getElementById('btn-night-mode').onclick = (e) => {
-      const next = nightCycle[(nightCycle.indexOf(lighting.mode) + 1) % nightCycle.length];
-      lighting.mode = next;
-      e.target.textContent = nightLabels[next];
-      lighting.apply(instancing);
-      saveDraft();
-    };
-
-    function setTool(t) {
-      state.tool = t;
-      for (const id of ['drag', 'single', 'move', 'rot', 'del']) {
-        document.getElementById('btn-tool-' + id).classList.toggle('active', id === t);
-      }
-      gizmo.visible = (t === 'move' || t === 'rot') && !!state.selectedItemId;
-      clearGhost();
-    }
-    for (const t of ['drag', 'single', 'move', 'rot', 'del']) {
-      document.getElementById('btn-tool-' + t).onclick = () => setTool(t);
-    }
-
-    document.getElementById('btn-undo').onclick = () => {
-      if (!state.undoStack.length) return;
-      state.redoStack.push(JSON.stringify(state.items));
-      state.items = JSON.parse(state.undoStack.pop());
-      instancing.rebuild(state.items, lighting.isNight);
-      collisions.rebuild(state.items);
-    };
-    document.getElementById('btn-redo').onclick = () => {
-      if (!state.redoStack.length) return;
-      state.undoStack.push(JSON.stringify(state.items));
-      state.items = JSON.parse(state.redoStack.pop());
-      instancing.rebuild(state.items, lighting.isNight);
-      collisions.rebuild(state.items);
-    };
-
-    document.getElementById('btn-rot-snap').onclick = (e) => {
-      state.snap90 = !state.snap90;
-      e.target.textContent = `سناب 90°: ${state.snap90 ? 'مفعل' : 'حر'}`;
-    };
-    document.getElementById('btn-grid-snap').onclick = (e) => {
-      state.gridSnap = !state.gridSnap;
-      e.target.textContent = `شبكة: ${state.gridSnap ? 'مفعل' : 'معطل'}`;
-    };
-    document.getElementById('btn-weld-toggle').onclick = (e) => {
-      state.weldEnabled = !state.weldEnabled;
-      e.target.classList.toggle('active', state.weldEnabled);
-      e.target.textContent = state.weldEnabled ? 'مفعل (0.005)' : 'معطل';
-    };
-    document.getElementById('elev-slider').oninput = (e) => { state.elevation = parseFloat(e.target.value); };
-    document.getElementById('fog-slider').oninput = (e) => {
-      lighting.fogDensity = parseFloat(e.target.value);
-      lighting.apply(instancing);
-    };
-
-    // Asset Palette & Q Menu
-    let activeCat = 'all';
-    function selectAsset(id) {
-      state.selectedAsset = id;
-      document.getElementById('selected-name').textContent = ASSET_MAP[id].name;
-      if (state.tool === 'del' || state.tool === 'move' || state.tool === 'rot') setTool('drag');
-    }
-    function pushRecent(id) {
-      state.recents = [id, ...state.recents.filter(x => x !== id)].slice(0, 6);
-      renderQMenu();
-    }
-
-    function renderPalette() {
-      const tabs = document.getElementById('category-tabs');
-      tabs.innerHTML = '';
-      for (const c of CATEGORIES) {
-        const b = document.createElement('button');
-        b.textContent = c.label;
-        b.classList.toggle('active', activeCat === c.id);
-        b.onclick = () => { activeCat = c.id; renderPalette(); };
-        tabs.appendChild(b);
-      }
-      const list = document.getElementById('asset-list');
-      list.innerHTML = '';
-      const filtered = activeCat === 'all' ? ASSETS : ASSETS.filter(a => a.cat === activeCat);
-      for (const a of filtered) {
-        const b = document.createElement('button');
-        b.className = 'asset-btn';
-        b.innerHTML = `<span>${a.name}</span><small>${a.enterableShop ? 'دخول حر' : a.weldable ? 'تلاحم' : 'مفرد'}</small>`;
-        b.onclick = () => { selectAsset(a.id); renderPalette(); };
-        list.appendChild(b);
-      }
-    }
-
-    function toggleQMenu() {
-      const el = document.getElementById('q-menu');
-      el.classList.toggle('open');
-      if (el.classList.contains('open')) renderQMenu();
-    }
-    function renderQMenu() {
-      const rec = document.getElementById('q-recents');
-      rec.innerHTML = '<small style="color:var(--muted)">الأخيرة:</small>';
-      for (const id of state.recents) {
-        if (!ASSET_MAP[id]) continue;
-        const b = document.createElement('button');
-        b.textContent = ASSET_MAP[id].name;
-        b.onclick = () => { selectAsset(id); toggleQMenu(); };
-        rec.appendChild(b);
-      }
-      const query = document.getElementById('q-search').value.trim().toLowerCase();
-      const grid = document.getElementById('q-grid');
-      grid.innerHTML = '';
-      for (const a of ASSETS) {
-        if (query && !a.name.toLowerCase().includes(query) && !a.id.includes(query)) continue;
-        const b = document.createElement('button');
-        b.className = 'asset-btn';
-        b.innerHTML = `<span>${a.name}</span><small>${a.cat}</small>`;
-        b.onclick = () => { selectAsset(a.id); pushRecent(a.id); toggleQMenu(); };
-        grid.appendChild(b);
-      }
-    }
-    document.getElementById('btn-q-menu').onclick = toggleQMenu;
-    document.getElementById('q-close').onclick = toggleQMenu;
-    document.getElementById('q-search').oninput = renderQMenu;
-
-    // JSON Serializer / Loader
-    function serializeMap() {
-      return JSON.stringify({
-        version: 1,
-        globalSettings: {
-          noirPreview: lighting.noirPreview,
-          nightMode: lighting.mode,
-          fogDensity: lighting.fogDensity,
-          fogColor: '#' + lighting.fogColor.toString(16).padStart(6, '0')
-        },
-        items: state.items
-      }, null, 2);
-    }
-
-    document.getElementById('btn-save-json').onclick = () => {
-      document.getElementById('json-title').textContent = 'تصدير الخريطة (JSON)';
-      document.getElementById('json-area').value = serializeMap();
-      document.getElementById('json-apply').style.display = 'none';
-      document.getElementById('json-modal').classList.add('open');
-    };
-    document.getElementById('btn-load-json').onclick = () => {
-      document.getElementById('json-title').textContent = 'استيراد / لصق كود JSON';
-      document.getElementById('json-area').value = '';
-      document.getElementById('json-apply').style.display = 'inline-block';
-      document.getElementById('json-modal').classList.add('open');
-    };
-    document.getElementById('json-close').onclick = () => document.getElementById('json-modal').classList.remove('open');
-    document.getElementById('json-copy').onclick = () => {
-      navigator.clipboard?.writeText(document.getElementById('json-area').value);
-      showToast('تم نسخ JSON إلى الحافظة');
-    };
-    document.getElementById('json-download').onclick = () => {
-      const blob = new Blob([document.getElementById('json-area').value], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url; a.download = 'soft-noir-city.json'; a.click();
-      URL.revokeObjectURL(url);
-    };
-    document.getElementById('json-apply').onclick = () => {
-      try {
-        const data = JSON.parse(document.getElementById('json-area').value);
-        if (data.globalSettings) {
-          lighting.noirPreview = !!data.globalSettings.noirPreview;
-          lighting.mode = data.globalSettings.nightMode || 'auto';
-          lighting.fogDensity = data.globalSettings.fogDensity ?? 0.008;
-          document.getElementById('btn-style-noir').classList.toggle('active', lighting.noirPreview);
-          document.getElementById('btn-night-mode').textContent = nightLabels[lighting.mode];
-          document.getElementById('fog-slider').value = lighting.fogDensity;
-          lighting.apply(instancing);
-        }
-        commitItems(Array.isArray(data.items) ? data.items : []);
-        document.getElementById('json-modal').classList.remove('open');
-        showToast('تم بناء المدينة من JSON');
-      } catch (err) {
-        showToast('خطأ في صيغة JSON');
-      }
-    };
-
-    // Restore draft if present
-    try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
-      if (saved && Array.isArray(saved.items)) {
-        lighting.noirPreview = !!saved.noir;
-        lighting.mode = saved.nightMode || 'auto';
-        lighting.fogDensity = saved.fogDensity ?? 0.008;
-        state.items = saved.items;
-        instancing.rebuild(state.items, lighting.computeNight());
-        collisions.rebuild(state.items);
-      }
-    } catch (_) {}
-
-    lighting.apply(instancing);
-    renderPalette();
-    selectAsset(state.selectedAsset);
-
-    // Main loop
-    const clock = new THREE.Clock();
-    function animate() {
-      requestAnimationFrame(animate);
-      const dt = Math.min(clock.getDelta(), 0.05);
-      const speed = (keys.has('shift') ? 26 : 12) * dt;
-
-      if (state.mode === 'host') {
-        if (state.view2D) {
-          const panSpeed = (frustumSize / state.zoom2D) * 0.65 * dt;
-          if (keys.has('w')) camera2D.position.z -= panSpeed;
-          if (keys.has('s')) camera2D.position.z += panSpeed;
-          if (keys.has('a')) camera2D.position.x -= panSpeed;
-          if (keys.has('d')) camera2D.position.x += panSpeed;
-          camera2D.lookAt(camera2D.position.x, 0, camera2D.position.z);
-        } else {
-          const forward = new THREE.Vector3();
-          camera3D.getWorldDirection(forward);
-          forward.y = 0; forward.normalize();
-          const right = new THREE.Vector3().crossVectors(forward, camera3D.up).normalize();
-          if (keys.has('w')) orbit.target.addScaledVector(forward, speed);
-          if (keys.has('s')) orbit.target.addScaledVector(forward, -speed);
-          if (keys.has('d')) orbit.target.addScaledVector(right, speed);
-          if (keys.has('a')) orbit.target.addScaledVector(right, -speed);
-          if (keys.has('e') || keys.has(' ')) orbit.target.y += speed * 0.7;
-          if (keys.has('c')) orbit.target.y = Math.max(0, orbit.target.y - speed * 0.7);
-          orbit.update();
-        }
-      } else {
-        // Play / Explore Mode with solid collision + enterable shop doorway
-        const dir = new THREE.Vector3();
-        if (keys.has('w')) dir.z -= 1;
-        if (keys.has('s')) dir.z += 1;
-        if (keys.has('a')) dir.x -= 1;
-        if (keys.has('d')) dir.x += 1;
-        if (keys.has('arrowleft')) yaw += 2.0 * dt;
-        if (keys.has('arrowright')) yaw -= 2.0 * dt;
-        if (dir.lengthSq() > 0) {
-          dir.normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
-          playerPos.addScaledVector(dir, (keys.has('shift') ? 13 : 7) * dt);
-        }
-        const resolved = collisions.resolveMove(playerPos);
-        playerPos.copy(resolved);
-        camera3D.position.copy(playerPos);
-        const lookTarget = playerPos.clone().add(new THREE.Vector3(Math.sin(yaw), Math.sin(pitch), -Math.cos(yaw)));
-        camera3D.lookAt(lookTarget);
-      }
-
-      const activeCam = state.view2D ? camera2D : camera3D;
-      composer.passes[0].camera = activeCam;
-      bloomPass.strength = lighting.isNight ? 0.52 : 0.0;
-      if (lighting.isNight || lighting.noirPreview) {
-        composer.render();
-      } else {
-        renderer.render(scene, activeCam);
-      }
-    }
-    animate();
-
-    window.addEventListener('resize', () => {
-      camera3D.aspect = innerWidth / innerHeight;
-      camera3D.updateProjectionMatrix();
-      setZoom2D(state.zoom2D);
-      renderer.setSize(innerWidth, innerHeight);
-      composer.setSize(innerWidth, innerHeight);
-    });
-  </script>
-</body>
-</html>
+// ... existing code ...
