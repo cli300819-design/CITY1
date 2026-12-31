@@ -1,240 +1,545 @@
-// ... existing code ...
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>محرر المدن ثلاثي الأبعاد — نوار ناعم (Soft Noir 3D Level Editor)</title>
+  <style>
+    :root {
+      --bg-panel: rgba(16, 18, 24, 0.88);
+      --bg-card: rgba(28, 32, 42, 0.82);
+      --border: rgba(255, 255, 255, 0.14);
+      --accent: #e05a47;
+      --accent-gold: #f5b95a;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --radius: 10px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+      background: #111318; color: var(--text);
+      user-select: none;
+    }
+    #canvas-wrap { position: fixed; inset: 0; }
+
+    #topbar {
+      position: fixed; top: 10px; left: 10px; right: 10px; z-index: 20;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+      pointer-events: none;
+    }
+    .panel {
+      pointer-events: auto;
+      background: var(--bg-panel); backdrop-filter: blur(10px);
+      border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 6px 10px; display: flex; align-items: center; gap: 6px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+    }
+    button, select, input[type="text"], input[type="password"] {
+      background: var(--bg-card); color: var(--text);
+      border: 1px solid var(--border); border-radius: 7px;
+      padding: 6px 10px; font-size: 12.5px; cursor: pointer;
+      transition: 0.15s ease;
+    }
+    button:hover { border-color: var(--accent-gold); transform: translateY(-1px); }
+    button.active { background: var(--accent); border-color: #ff8a7a; color: #fff; font-weight: 600; }
+    button.gold { background: rgba(245,185,90,0.2); border-color: var(--accent-gold); color: var(--accent-gold); }
+
+    #sidebar {
+      position: fixed; top: 64px; right: 10px; bottom: 10px; width: 295px; z-index: 18;
+      background: var(--bg-panel); backdrop-filter: blur(10px);
+      border: 1px solid var(--border); border-radius: var(--radius);
+      display: flex; flex-direction: column; overflow: hidden;
+      transition: transform 0.2s ease;
+    }
+    #sidebar.hidden { transform: translateX(115%); pointer-events: none; }
+    .sb-head { padding: 10px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+    .cats { display: flex; flex-wrap: wrap; gap: 4px; }
+    .cats button { padding: 4px 7px; font-size: 11px; }
+    .asset-list {
+      flex: 1; overflow-y: auto; padding: 8px;
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+      align-content: start;
+    }
+    .asset-btn {
+      display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+      padding: 8px; text-align: right; border-radius: 8px;
+    }
+    .asset-btn small { color: var(--muted); font-size: 10px; }
+    .sb-foot { padding: 10px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .row input[type="range"] { width: 120px; accent-color: var(--accent-gold); }
+
+    #zoom-controls {
+      position: fixed; bottom: 16px; left: 16px; z-index: 22;
+      display: none; flex-direction: column; gap: 6px;
+    }
+    #zoom-controls.visible { display: flex; }
+
+    #q-menu {
+      position: fixed; inset: 0; z-index: 40; display: none;
+      align-items: center; justify-content: center;
+      background: rgba(0,0,0,0.55); backdrop-filter: blur(4px);
+    }
+    #q-menu.open { display: flex; }
+    .q-box {
+      width: min(760px, 94vw); max-height: 82vh;
+      background: var(--bg-panel); border: 1px solid var(--accent-gold);
+      border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .q-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 8px; overflow-y: auto; padding: 4px;
+    }
+
+    .modal {
+      position: fixed; inset: 0; z-index: 50; display: none;
+      align-items: center; justify-content: center;
+      background: rgba(0,0,0,0.65);
+    }
+    .modal.open { display: flex; }
+    .modal-box {
+      width: min(680px, 94vw); max-height: 85vh;
+      background: var(--bg-panel); border: 1px solid var(--border);
+      border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px;
+    }
+    textarea {
+      width: 100%; height: 280px; background: #0c0e13; color: #e5e7eb;
+      border: 1px solid var(--border); border-radius: 8px; padding: 10px;
+      font-family: monospace; font-size: 12px; direction: ltr; text-align: left;
+    }
+
+    #hud {
+      position: fixed; bottom: 14px; right: 318px; z-index: 15;
+      background: var(--bg-panel); border: 1px solid var(--border);
+      border-radius: 8px; padding: 6px 10px; font-size: 11.5px; color: var(--muted);
+      transition: right 0.2s ease;
+    }
+    body.sidebar-closed #hud { right: 14px; }
+    #crosshair {
+      position: fixed; left: 50%; top: 50%; width: 10px; height: 10px;
+      margin: -5px 0 0 -5px; border: 1.5px solid rgba(255,255,255,0.85);
+      border-radius: 50%; pointer-events: none; z-index: 25; display: none;
+    }
+    #toast {
+      position: fixed; top: 64px; left: 50%; transform: translateX(-50%);
+      z-index: 60; background: #181c24; border: 1px solid var(--accent-gold);
+      color: var(--accent-gold); padding: 7px 14px; border-radius: 8px;
+      font-size: 12.5px; display: none;
+    }
+  </style>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body class="sidebar-closed">
+  <div id="canvas-wrap"></div>
+  <div id="crosshair"></div>
+  <div id="toast"></div>
+
+  <div id="topbar">
+    <div class="panel">
+      <button id="btn-mode-play" class="active">وضع اللعب والاستكشاف</button>
+      <button id="btn-mode-host">وضع الهوست / البناء</button>
+      <button id="btn-toggle-sidebar" style="display:none;">القائمة</button>
+    </div>
+    <div class="panel" id="host-tools" style="display:none;">
+      <button id="btn-view-2d">مخطط 2D</button>
+      <button id="btn-style-noir">معاينة النوار الناعمة</button>
+      <button id="btn-night-mode">الليل: تلقائي</button>
+      <button id="btn-tool-drag" class="active">سحب A→B</button>
+      <button id="btn-tool-single">فردي</button>
+      <button id="btn-tool-move">إزاحة</button>
+      <button id="btn-tool-rot">تدوير</button>
+      <button id="btn-tool-del">حذف (X)</button>
+      <button id="btn-undo">تراجع</button>
+      <button id="btn-redo">إعادة</button>
+      <button id="btn-q-menu" class="gold">قائمة Q</button>
+    </div>
+    <div class="panel" id="io-tools" style="display:none;">
+      <button id="btn-save-json" class="gold">حفظ الخريطة (JSON)</button>
+      <button id="btn-load-json">استيراد JSON</button>
+    </div>
+  </div>
+
+  <aside id="sidebar" class="hidden">
+    <div class="sb-head">
+      <div class="row">
+        <strong>المواد بالعربية</strong>
+        <span id="selected-name" style="color:var(--accent-gold);font-size:11.5px;">—</span>
+      </div>
+      <div class="cats" id="category-tabs"></div>
+    </div>
+    <div class="asset-list" id="asset-list"></div>
+    <div class="sb-foot">
+      <div class="row">
+        <span>الدوران (R = +90°)</span>
+        <span id="rot-label">0°</span>
+      </div>
+      <div class="row">
+        <button id="btn-rot-snap">سناب 90°: مفعل</button>
+        <button id="btn-grid-snap">شبكة: مفعل</button>
+      </div>
+      <div class="row">
+        <span>الارتفاع (Y)</span>
+        <input type="range" id="elev-slider" min="0" max="24" step="0.5" value="0" />
+      </div>
+      <div class="row">
+        <span>كثافة الضباب</span>
+        <input type="range" id="fog-slider" min="0" max="0.035" step="0.001" value="0.008" />
+      </div>
+      <div class="row">
+        <span>التلاحم (Epsilon)</span>
+        <button id="btn-weld-toggle" class="active">مفعل (0.004)</button>
+      </div>
+    </div>
+  </aside>
+
+  <div id="zoom-controls" class="panel">
+    <button id="btn-zoom-in" title="تكبير">+</button>
+    <button id="btn-zoom-reset" title="إعادة ضبط">100%</button>
+    <button id="btn-zoom-out" title="تصغير">−</button>
+  </div>
+
+  <div id="hud">جاهز — اضغط "وضع الهوست / البناء" لتسجيل الدخول والبدء.</div>
+
+  <div id="q-menu">
+    <div class="q-box">
+      <div class="row">
+        <strong>لائحة البناء السريعة (Q)</strong>
+        <input type="text" id="q-search" placeholder="ابحث عن عنصر..." style="width:220px;" />
+        <button id="q-close">إغلاق (Esc)</button>
+      </div>
+      <div class="row" id="q-recents" style="justify-content:flex-start;flex-wrap:wrap;"></div>
+      <div class="cats" id="q-cats"></div>
+      <div class="q-grid" id="q-grid"></div>
+    </div>
+  </div>
+
+  <div id="login-modal" class="modal">
+    <div class="modal-box" style="max-width:380px;">
+      <h3>تسجيل دخول الهوست / البناء</h3>
+      <p style="color:var(--muted);font-size:12.5px;">أدخل رمز الهوست (الافتراضي: <b>host</b>) أو اضغط دخول سريع.</p>
+      <input type="password" id="host-pass" placeholder="رمز الهوست" value="host" />
+      <div class="row" style="justify-content:flex-end;">
+        <button id="login-cancel">إلغاء</button>
+        <button id="login-quick" class="gold">دخول سريع</button>
+        <button id="login-submit" class="active">دخول</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="json-modal" class="modal">
+    <div class="modal-box">
+      <div class="row">
+        <strong id="json-title">تصدير / استيراد الخريطة (JSON)</strong>
+        <button id="json-close">إغلاق</button>
+      </div>
+      <textarea id="json-area" spellcheck="false"></textarea>
+      <div class="row" style="justify-content:flex-end;flex-wrap:wrap;">
+        <button id="json-copy">نسخ الكود</button>
+        <button id="json-download">تحميل ملف .json</button>
+        <button id="json-apply" class="gold" style="display:none;">تطبيق وبناء المدينة</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { TransformControls } from 'three/addons/controls/TransformControls.js';
+    import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+    import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+    import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+
+    const STORAGE_KEY = 'soft_noir_city_draft_v2';
+    const GRID_SIZE = 2.0;
+
+    const CATEGORIES = [
+      { id: 'all', label: 'الكل' },
+      { id: 'walls', label: 'الجدران' },
+      { id: 'buildings', label: 'المباني' },
+      { id: 'shops', label: 'المحلات' },
+      { id: 'streets', label: 'الأزقة والشوارع' },
+      { id: 'parks', label: 'الأرصفة والحدائق' },
+      { id: 'lighting', label: 'الإضاءة والضباب' },
+      { id: 'vehicles', label: 'الطبيعة والمركبات' },
+      { id: 'infra', label: 'الجسور والبنية' }
+    ];
+
+    const ASSETS = [
       { id: 'wall_straight', name: 'جدار مستقيم', cat: 'walls', size: [4, 3.2, 0.5], color: 0x262a34, weldable: true, solid: true },
       { id: 'wall_low', name: 'جدار منخفض', cat: 'walls', size: [4, 1.3, 0.5], color: 0x343946, weldable: true, solid: true },
       { id: 'wall_alley', name: 'جدار زقاق', cat: 'walls', size: [4, 4.5, 0.55], color: 0x1d2028, weldable: true, solid: true },
       { id: 'fence_rail', name: 'سياج حديدي', cat: 'walls', size: [4, 1.4, 0.25], color: 0x4b5563, weldable: true, solid: true },
-// ... existing code ...
-        this.pools = new Map(); // assetId -> { mesh, glowMesh, records: [] }
-        this.shopGroups = new Map(); // id -> THREE.Group
-        this.fogZones = new Map(); // id -> THREE.Mesh
-        this.wallChainMeshes = []; // unified wall-chain meshes for seamless single-piece walls
-        this.emissiveMats = [];
+      { id: 'skyscraper_deco', name: 'ناطحة سحاب ديكو', cat: 'buildings', size: [10, 28, 10], color: 0x171a22, solid: true, emissiveWindows: true },
+      { id: 'building_house', name: 'منزل سكني', cat: 'buildings', size: [8, 7.5, 8], color: 0x2c303a, solid: true, emissiveWindows: true },
+      { id: 'roof_slab', name: 'سطح وقوس', cat: 'buildings', size: [8, 1.2, 8], color: 0x3b2328, weldable: true, solid: true },
+      { id: 'balcony_unit', name: 'شرفة بارزة', cat: 'buildings', size: [4, 1.2, 2], color: 0x3f4554, solid: true },
+      { id: 'stairs_block', name: 'درج خارجي', cat: 'buildings', size: [3, 3, 4], color: 0x525866, solid: true },
+      {
+        id: 'shop_enterable', name: 'محل قابل للدخول', cat: 'shops', size: [8, 4.4, 8], color: 0x252832,
+        solid: false, enterableShop: true,
+        doorway: { width: 2.2, depth: 8, offsetZ: 3.6 },
+        interior: { roomBounds: [-3.4, 3.4, -3.4, 3.4], counter: { x: 0, z: -2.0, w: 3.8, d: 1.0, h: 1.1 } }
+      },
+      { id: 'road_straight', name: 'شارع رئيسي', cat: 'streets', size: [8, 0.2, 8], color: 0x1f232b, weldable: true, solid: false },
+      { id: 'alley_narrow', name: 'زقاق ضيق', cat: 'streets', size: [4, 0.2, 8], color: 0x181b22, weldable: true, solid: false },
+      { id: 'road_inter', name: 'تقاطع طرق', cat: 'streets', size: [10, 0.2, 10], color: 0x1c2028, solid: false },
+      { id: 'crosswalk', name: 'ممر مشاة', cat: 'streets', size: [6, 0.22, 3], color: 0x383e4a, solid: false },
+      { id: 'curb_edge', name: 'حافة / مصد', cat: 'streets', size: [4, 0.35, 0.6], color: 0x6b7280, weldable: true, solid: true },
+      { id: 'sidewalk_tile', name: 'رصيف', cat: 'parks', size: [4, 0.3, 4], color: 0x4b5262, weldable: true, solid: false },
+      { id: 'grass_patch', name: 'رقعة عشب', cat: 'parks', size: [6, 0.25, 6], color: 0x264234, solid: false },
+      { id: 'park_garden', name: 'حديقة صغيرة', cat: 'parks', size: [12, 0.3, 12], color: 0x1f3a2e, solid: false },
+      { id: 'bench_noir', name: 'مقعد حديقة', cat: 'parks', size: [2.2, 0.9, 0.8], color: 0x5c3a28, solid: true },
+      { id: 'fountain_round', name: 'نافورة مياه', cat: 'parks', size: [4, 1.4, 4], color: 0x4c5a6b, solid: true },
+      { id: 'streetlight', name: 'مصباح شارع', cat: 'lighting', size: [0.6, 5.5, 0.6], color: 0x374151, weldable: true, solid: true, nightLight: true },
+      { id: 'neon_sign', name: 'لافتة نيون', cat: 'lighting', size: [3.2, 1.2, 0.4], color: 0x1c1924, solid: false, neon: true },
+      { id: 'fog_zone', name: 'منطقة ضباب', cat: 'lighting', size: [12, 6, 12], color: 0x9ca3af, solid: false, fogZone: true, fogDensity: 0.04, fogColor: '#7a2c38' },
+      { id: 'tree_noir', name: 'شجرة', cat: 'vehicles', size: [2.4, 5.2, 2.4], color: 0x2d4a3a, weldable: true, solid: true },
+      { id: 'bush_hedge', name: 'شجيرة', cat: 'vehicles', size: [2.2, 1.4, 2.2], color: 0x253d30, solid: true },
+      { id: 'car_classic', name: 'سيارة كلاسيكية', cat: 'vehicles', size: [2.2, 1.6, 4.8], color: 0x6b2737, weldable: true, solid: true, nightLight: true },
+      { id: 'bridge_overpass', name: 'جسر علوي', cat: 'infra', size: [8, 1.4, 14], color: 0x333845, weldable: true, solid: true },
+      { id: 'track_elevated', name: 'مسار مرتفع', cat: 'infra', size: [6, 1.0, 12], color: 0x2a2f3b, weldable: true, solid: true },
+      { id: 'tunnel_arch', name: 'نفق قوسي', cat: 'infra', size: [8, 5.5, 10], color: 0x222630, solid: true },
+      { id: 'trash_bin', name: 'حاوية قمامة', cat: 'infra', size: [1.1, 1.3, 1.1], color: 0x374151, solid: true },
+      { id: 'manhole_cover', name: 'غطاء منهول', cat: 'infra', size: [1.2, 0.08, 1.2], color: 0x1f2937, solid: false }
+    ];
+    const ASSET_MAP = Object.fromEntries(ASSETS.map(a => [a.id, a]));
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.display = 'block';
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => { el.style.display = 'none'; }, 2200);
+    }
+
+    class NightLightingManager {
+      constructor(scene) {
+        this.scene = scene;
+        this.mode = 'auto';
+        this.noirPreview = false;
+        this.isNight = false;
+        this.fogDensity = 0.008;
+        this.fogColor = 0x261218;
+
+        this.hemi = new THREE.HemisphereLight(0xffffff, 0xd1d5db, 1.1);
+        this.scene.add(this.hemi);
+
+        this.dir = new THREE.DirectionalLight(0xfff7ed, 1.4);
+        this.dir.position.set(35, 55, 30);
+        this.dir.castShadow = true;
+        this.dir.shadow.mapSize.set(2048, 2048);
+        this.dir.shadow.radius = 4;
+        const d = 65;
+        this.dir.shadow.camera.left = -d; this.dir.shadow.camera.right = d;
+        this.dir.shadow.camera.top = d; this.dir.shadow.camera.bottom = -d;
+        this.scene.add(this.dir);
+
+        const skyGeo = new THREE.SphereGeometry(280, 24, 16);
+        const skyMat = new THREE.ShaderMaterial({
+          side: THREE.BackSide, depthWrite: false,
+          uniforms: {
+            uTop: { value: new THREE.Color(0x0c0b12) },
+            uMid: { value: new THREE.Color(0x3b131d) },
+            uHorizon: { value: new THREE.Color(0x7c2632) }
+          },
+          vertexShader: `varying vec3 vPos; void main(){ vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+          fragmentShader: `varying vec3 vPos; uniform vec3 uTop,uMid,uHorizon; void main(){ float h = clamp(normalize(vPos).y,0.0,1.0); vec3 col = mix(uHorizon,uMid,smoothstep(0.0,0.35,h)); col = mix(col,uTop,smoothstep(0.35,0.95,h)); gl_FragColor = vec4(col,1.0); }`
+        });
+        this.skyDome = new THREE.Mesh(skyGeo, skyMat);
+        this.skyDome.visible = false;
+        this.scene.add(this.skyDome);
+        this.scene.fog = new THREE.FogExp2(0xe5e7eb, 0.0);
+      }
+
+      computeNight() {
+        if (this.mode === 'on') return true;
+        if (this.mode === 'off') return false;
+        return this.noirPreview;
+      }
+
+      apply(instancingManager) {
+        this.isNight = this.computeNight();
+        this.skyDome.visible = this.noirPreview;
+        if (this.noirPreview) {
+          this.scene.background = new THREE.Color(0x160c12);
+          this.hemi.color.setHex(0x8b5a6b); this.hemi.groundColor.setHex(0x1a141c); this.hemi.intensity = 0.65;
+          this.dir.color.setHex(0xffc999); this.dir.intensity = 0.85;
+          this.scene.fog = new THREE.FogExp2(this.fogColor, this.fogDensity);
+        } else {
+          this.scene.background = new THREE.Color(0xf3f4f6);
+          this.hemi.color.setHex(0xffffff); this.hemi.groundColor.setHex(0xd1d5db); this.hemi.intensity = this.isNight ? 0.6 : 1.25;
+          this.dir.color.setHex(0xffffff); this.dir.intensity = this.isNight ? 0.6 : 1.45;
+          this.scene.fog = new THREE.FogExp2(0xe5e7eb, this.isNight ? this.fogDensity * 0.6 : 0.0);
+        }
+        if (instancingManager) instancingManager.updateNightEmissives(this.isNight);
+      }
+    }
+
+    class DynamicInstancingManager {
+      constructor(scene) {
+        this.scene = scene;
+        this.pools = new Map();
+        this.shopGroups = new Map();
+        this.fogZones = new Map();
         this.nightEmissiveMats = [];
       }
-// ... existing code ...
+
+      getOrCreatePool(asset) {
+        if (this.pools.has(asset.id)) return this.pools.get(asset.id);
+        const [w, h, d] = asset.size;
+        const geo = new THREE.BoxGeometry(w, h, d);
+        const mat = new THREE.MeshStandardMaterial({ color: asset.color, roughness: 0.72, metalness: 0.15 });
+        const mesh = new THREE.InstancedMesh(geo, mat, 1600);
+        mesh.count = 0;
+        mesh.castShadow = !['road_straight', 'alley_narrow', 'fog_zone'].includes(asset.id);
+        mesh.receiveShadow = true;
+        this.scene.add(mesh);
+
+        let glowMesh = null;
+        if (asset.nightLight || asset.neon || asset.emissiveWindows) {
+          const glowGeo = asset.id === 'streetlight'
+            ? new THREE.SphereGeometry(0.45, 8, 8)
+            : new THREE.BoxGeometry(w * 0.85, Math.min(0.8, h * 0.25), d * 0.85);
+          const glowMat = new THREE.MeshStandardMaterial({
+            color: asset.neon ? 0xff4d6d : 0xffbe55,
+            emissive: asset.neon ? 0xff2a6d : 0xffa938,
+            emissiveIntensity: 0, roughness: 0.2
+          });
+          glowMesh = new THREE.InstancedMesh(glowGeo, glowMat, 1600);
+          glowMesh.count = 0;
+          this.scene.add(glowMesh);
+          this.nightEmissiveMats.push(glowMat);
+        }
+        const pool = { asset, mesh, glowMesh, records: [] };
+        this.pools.set(asset.id, pool);
+        return pool;
+      }
+
+      createEnterableShopGroup(item) {
+        const asset = ASSET_MAP[item.type];
+        const [w, h, d] = asset.size;
+        const wallT = 0.45, doorW = asset.doorway.width;
+        const group = new THREE.Group();
+        group.position.set(...item.position);
+        group.rotation.y = item.rotation[1] || 0;
+        group.scale.set(...item.scale);
+
+        const wallMat = new THREE.MeshStandardMaterial({ color: asset.color, roughness: 0.78 });
+        const floorMat = new THREE.MeshStandardMaterial({ color: 0x3b3532, roughness: 0.85 });
+        const counterMat = new THREE.MeshStandardMaterial({ color: 0x6b442a, roughness: 0.6 });
+
+        const floor = new THREE.Mesh(new THREE.BoxGeometry(w, 0.25, d), floorMat);
+        floor.position.y = -h / 2 + 0.125; floor.receiveShadow = true; group.add(floor);
+
+        const back = new THREE.Mesh(new THREE.BoxGeometry(w, h, wallT), wallMat);
+        back.position.set(0, 0, -d / 2 + wallT / 2); back.castShadow = true; back.receiveShadow = true; group.add(back);
+
+        const sideL = new THREE.Mesh(new THREE.BoxGeometry(wallT, h, d), wallMat);
+        sideL.position.set(-w / 2 + wallT / 2, 0, 0); sideL.castShadow = true; group.add(sideL);
+
+        const sideR = new THREE.Mesh(new THREE.BoxGeometry(wallT, h, d), wallMat);
+        sideR.position.set(w / 2 - wallT / 2, 0, 0); sideR.castShadow = true; group.add(sideR);
+
+        const sideFrontW = (w - doorW) / 2;
+        const frontL = new THREE.Mesh(new THREE.BoxGeometry(sideFrontW, h, wallT), wallMat);
+        frontL.position.set(-doorW / 2 - sideFrontW / 2, 0, d / 2 - wallT / 2); group.add(frontL);
+
+        const frontR = new THREE.Mesh(new THREE.BoxGeometry(sideFrontW, h, wallT), wallMat);
+        frontR.position.set(doorW / 2 + sideFrontW / 2, 0, d / 2 - wallT / 2); group.add(frontR);
+
+        const lintel = new THREE.Mesh(new THREE.BoxGeometry(doorW, 1.1, wallT), wallMat);
+        lintel.position.set(0, h / 2 - 0.55, d / 2 - wallT / 2); group.add(lintel);
+
+        const c = asset.interior.counter;
+        const counter = new THREE.Mesh(new THREE.BoxGeometry(c.w, c.h, c.d), counterMat);
+        counter.position.set(c.x, -h / 2 + c.h / 2 + 0.25, c.z); counter.castShadow = true; group.add(counter);
+
+        const light = new THREE.PointLight(0xffc278, 0, 12);
+        light.position.set(0, h / 2 - 0.8, 0); group.add(light);
+        group.userData.interiorLight = light;
+
+        this.scene.add(group);
+        this.shopGroups.set(item.id, group);
+      }
+
+      rebuild(items, isNight) {
+        for (const pool of this.pools.values()) { pool.records = []; pool.mesh.count = 0; if (pool.glowMesh) pool.glowMesh.count = 0; }
         for (const g of this.shopGroups.values()) this.scene.remove(g);
         this.shopGroups.clear();
         for (const m of this.fogZones.values()) this.scene.remove(m);
         this.fogZones.clear();
-        for (const m of this.wallChainMeshes) {
-          this.scene.remove(m);
-          m.geometry.dispose();
-        }
-        this.wallChainMeshes = [];
 
         const dummy = new THREE.Object3D();
         const glowDummy = new THREE.Object3D();
-        const wallChains = new Map(); // chainId -> items[]
 
         for (const item of items) {
           const asset = ASSET_MAP[item.type];
           if (!asset) continue;
-
-          if (asset.enterableShop) {
-            this.createEnterableShopGroup(item);
-            continue;
-          }
-
+          if (asset.enterableShop) { this.createEnterableShopGroup(item); continue; }
           if (asset.fogZone) {
             const [w, h, d] = asset.size;
-            const mat = new THREE.MeshBasicMaterial({
-              color: asset.fogColor || 0x7a2c38,
-              transparent: true,
-              opacity: isNight ? 0.16 : 0.06,
-              depthWrite: false
-            });
+            const mat = new THREE.MeshBasicMaterial({ color: asset.fogColor || 0x7a2c38, transparent: true, opacity: isNight ? 0.16 : 0.06, depthWrite: false });
             const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-            mesh.position.set(...item.position);
-            mesh.scale.set(...item.scale);
-            this.scene.add(mesh);
-            this.fogZones.set(item.id, mesh);
-            continue;
+            mesh.position.set(...item.position); mesh.scale.set(...item.scale);
+            this.scene.add(mesh); this.fogZones.set(item.id, mesh); continue;
           }
-
-          // تجميع الجدران المتصلة في قطعة واحدة موحدة بدون فواصل أو تداخل وجوه
-          if (item.dragSegment && item.dragSegment.chainId && asset.cat === 'walls') {
-            const cid = item.dragSegment.chainId;
-            if (!wallChains.has(cid)) wallChains.set(cid, []);
-            wallChains.get(cid).push(item);
-            continue;
-          }
-
           const pool = this.getOrCreatePool(asset);
-// ... existing code ...
+          const idx = pool.records.length;
+          pool.records.push(item);
+
+          dummy.position.set(...item.position);
+          dummy.rotation.set(...item.rotation);
+          dummy.scale.set(...item.scale);
+          dummy.updateMatrix();
+          pool.mesh.setMatrixAt(idx, dummy.matrix);
+          pool.mesh.count = idx + 1;
+
+          if (pool.glowMesh) {
+            const [, h] = asset.size;
+            glowDummy.position.set(item.position[0], item.position[1] + (asset.id === 'streetlight' ? h * 0.48 : 0), item.position[2]);
+            glowDummy.rotation.set(...item.rotation);
+            glowDummy.scale.set(...item.scale);
+            glowDummy.updateMatrix();
+            pool.glowMesh.setMatrixAt(idx, glowDummy.matrix);
+            pool.glowMesh.count = idx + 1;
+          }
+        }
         for (const pool of this.pools.values()) {
           pool.mesh.instanceMatrix.needsUpdate = true;
           if (pool.glowMesh) pool.glowMesh.instanceMatrix.needsUpdate = true;
         }
-
-        // بناء الجدران المتصلة كقطعة واحدة مع أعمدة/مفاصل زوايا عند الالتقاء
-        for (const chainItems of wallChains.values()) {
-          this.buildUnifiedWallChain(chainItems, isNight);
-        }
-
         this.updateNightEmissives(isNight);
       }
 
-      buildUnifiedWallChain(chainItems, isNight) {
-        const sorted = chainItems.slice().sort((a, b) => (a.dragSegment.index || 0) - (b.dragSegment.index || 0));
-        const first = sorted[0];
-        const asset = ASSET_MAP[first.type];
-        if (!asset) return;
-
-        const mat = new THREE.MeshStandardMaterial({
-          color: asset.color,
-          roughness: 0.76,
-          metalness: 0.12
-        });
-
-        const baseGeo = new THREE.BoxGeometry(1, 1, 1);
-        const mergedPositions = [];
-        const mergedNormals = [];
-        const mergedIndices = [];
-        let vertexOffset = 0;
-
-        const posAttr = baseGeo.attributes.position;
-        const normAttr = baseGeo.attributes.normal;
-        const idxArr = baseGeo.index.array;
-
-        const m4 = new THREE.Matrix4();
-        const q = new THREE.Quaternion();
-        const e = new THREE.Euler();
-        const p = new THREE.Vector3();
-        const s = new THREE.Vector3();
-        const v = new THREE.Vector3();
-        const n = new THREE.Vector3();
-        const nMat = new THREE.Matrix3();
-
-        const pushBox = (px, py, pz, yaw, sx, sy, sz) => {
-          p.set(px, py, pz);
-          e.set(0, yaw, 0);
-          q.setFromEuler(e);
-          s.set(sx, sy, sz);
-          m4.compose(p, q, s);
-          nMat.getNormalMatrix(m4);
-
-          for (let i = 0; i < posAttr.count; i++) {
-            v.fromBufferAttribute(posAttr, i).applyMatrix4(m4);
-            mergedPositions.push(v.x, v.y, v.z);
-            n.fromBufferAttribute(normAttr, i).applyMatrix3(nMat).normalize();
-            mergedNormals.push(n.x, n.y, n.z);
-          }
-          for (let i = 0; i < idxArr.length; i++) {
-            mergedIndices.push(idxArr[i] + vertexOffset);
-          }
-          vertexOffset += posAttr.count;
-        };
-
-        for (const item of sorted) {
-          const seg = item.dragSegment;
-          const yaw = seg.lockedYaw ?? (item.rotation[1] || 0);
-          const len = seg.segmentLength ?? asset.size[0];
-          const thick = item.scale[2] ?? asset.size[2];
-          const h = item.scale[1] ?? asset.size[1];
-          pushBox(item.position[0], item.position[1], item.position[2], yaw, len, h, thick);
-
-          // مفصل زاوية/عمود تلقائي عند بداية ونهاية السلسلة لمنع أي فراغ عند التقاء الجدران
-          if (seg.index === 0 || seg.index === sorted.length - 1) {
-            const dir = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
-            const endSign = seg.index === 0 ? -1 : 1;
-            const postPos = new THREE.Vector3(...item.position).addScaledVector(dir, endSign * (len * 0.5));
-            const postSize = Math.max(thick * 1.04, 0.52);
-            pushBox(postPos.x, item.position[1], postPos.z, yaw, postSize, h, postSize);
-          }
-        }
-
-        baseGeo.dispose();
-        const geo = new THREE.BufferGeometry();
-        geo.setAttribute('position', new THREE.Float32BufferAttribute(mergedPositions, 3));
-        geo.setAttribute('normal', new THREE.Float32BufferAttribute(mergedNormals, 3));
-        geo.setIndex(mergedIndices);
-
-        const mesh = new THREE.Mesh(geo, mat);
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        this.scene.add(mesh);
-        this.wallChainMeshes.push(mesh);
-      }
-
       updateNightEmissives(isNight) {
-// ... existing code ...
-    // Seamless locked-orientation Anchor-and-Drag builder
-    function buildDragChain(startPt, endPt) {
-      const asset = ASSET_MAP[state.selectedAsset];
-      const [w, h, d] = asset.size;
-      const yaw = state.rotationY;
-      // اتجاه التمدد يعتمد على زاوية الدوران المقفلة (بدون عكس أو تقابل الجدران)
-      const tangentVec = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)).normalize();
-      const spanVec = new THREE.Vector3().subVectors(endPt, startPt);
-      const projectedSpan = spanVec.dot(tangentVec);
-      const absSpan = Math.abs(projectedSpan);
-      const sign = projectedSpan >= 0 ? 1 : -1;
-      const dirVec = tangentVec.clone().multiplyScalar(sign);
-
-      const weld = state.weldEnabled ? state.weldTol : 0;
-      const baseLen = Math.max(1.0, w);
-      const isWall = asset.cat === 'walls';
-      const chainId = `chain_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-
-      if (absSpan < 0.5) {
-        const y = asset.enterableShop ? h / 2 : (asset.id === 'road_straight' || asset.id === 'alley_narrow' ? 0.1 : h / 2) + state.elevation;
-        return [{
-          id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()),
-          type: asset.id,
-          nameAr: asset.name,
-          position: [startPt.x, y, startPt.z],
-          rotation: [0, yaw, 0],
-          scale: isWall ? [baseLen, h, d] : [1 - weld, 1, 1 - weld],
-          dragSegment: { index: 0, count: 1, lockedYaw: yaw, segmentLength: baseLen, chainId: isWall ? chainId : null },
-          doorway: asset.doorway || null,
-          interior: asset.interior || null
-        }];
-      }
-
-      // حساب أطوال دقيقة متلاصقة من الطرف إلى الطرف بدون فواصل أو تراكب مزعج
-      const count = Math.max(1, Math.min(60, Math.round(absSpan / baseLen)));
-      const exactStep = absSpan / count;
-      const segLen = isWall ? (exactStep + weld) : Math.max(0.2, exactStep - weld);
-
-      const created = [];
-      for (let i = 0; i < count; i++) {
-        const centerDist = (i + 0.5) * exactStep;
-        const p = startPt.clone().addScaledVector(dirVec, centerDist);
-        const y = asset.enterableShop ? h / 2 : (asset.id === 'road_straight' || asset.id === 'alley_narrow' ? 0.1 : h / 2) + state.elevation;
-        created.push({
-          id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()),
-          type: asset.id,
-          nameAr: asset.name,
-          position: [p.x, y, p.z],
-          rotation: [0, yaw, 0],
-          scale: isWall ? [segLen, h, d] : [segLen / baseLen, 1, 1 - weld],
-          dragSegment: { index: i, count, lockedYaw: yaw, segmentLength: segLen, chainId: isWall ? chainId : null },
-          doorway: asset.doorway || null,
-          interior: asset.interior || null
-        });
-      }
-      return created;
-    }
-
-    function updateGhost(startPt, endPt) {
-      clearGhost();
-      if (state.mode !== 'host' || state.tool === 'del' || state.tool === 'move' || state.tool === 'rot') return;
-      const asset = ASSET_MAP[state.selectedAsset];
-      const [w, h, d] = asset.size;
-      const segs = (state.tool === 'drag' && startPt && endPt)
-        ? buildDragChain(startPt, endPt)
-        : [{ position: [endPt ? endPt.x : 0, h / 2 + state.elevation, endPt ? endPt.z : 0], rotation: [0, state.rotationY, 0], scale: [1, 1, 1], dragSegment: { segmentLength: w } }];
-
-      for (const s of segs) {
-        const isWall = asset.cat === 'walls';
-        const geo = isWall
-          ? new THREE.BoxGeometry(s.dragSegment?.segmentLength ?? w, h, d)
-          : new THREE.BoxGeometry(w, h, d);
-        const mesh = new THREE.Mesh(geo, ghostMat);
-        mesh.position.set(...s.position);
-        mesh.rotation.set(...s.rotation);
-        if (!isWall) mesh.scale.set(...s.scale);
-        ghostGroup.add(mesh);
+        for (const mat of this.nightEmissiveMats) mat.emissiveIntensity = isNight ? 2.2 : 0.05;
+        for (const g of this.shopGroups.values()) {
+          if (g.userData.interiorLight) g.userData.interiorLight.intensity = isNight ? 3.2 : 0.6;
+        }
       }
     }
-// ... existing code ...
+
+    class CollisionManager {
+      constructor() { this.solidBoxes = []; this.shops = []; }
+      rebuild(items) {
+        this.solidBoxes = []; this.shops = [];
+        for (const item of items) {
+          const asset = ASSET_MAP[item.type];
+          if (!asset) continue;
+          const [w, h, d] = asset.size;
+          const sx = w * item.scale[0], sy = h * item.scale[1], sz = d * item.scale[2];
+          const [px, py, pz] = item.position;
+          if (asset.enterableShop) {
+            this.shops.push({ item, asset, center: new THREE.Vector3(px, py, pz), yaw: item.rotation[1] || 0, w: sx, h: sy, d: sz });
+          } else if (asset.solid) {
+            this.solidBoxes.push(new THREE.Box3(
+              new
