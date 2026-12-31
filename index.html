@@ -1140,4 +1140,262 @@
       const next = nightCycle[(nightCycle.indexOf(lighting.mode) + 1) % nightCycle.length];
       lighting.mode = next;
       e.target.textContent = nightLabels[next];
-      lighting.
+      lighting.apply(instancing);
+      saveDraft();
+    };
+
+    function setTool(t) {
+      state.tool = t;
+      for (const id of ['drag', 'single', 'move', 'rot', 'del']) {
+        document.getElementById('btn-tool-' + id).classList.toggle('active', id === t);
+      }
+      gizmo.visible = (t === 'move' || t === 'rot') && !!state.selectedItemId;
+      clearGhost();
+    }
+    for (const t of ['drag', 'single', 'move', 'rot', 'del']) {
+      document.getElementById('btn-tool-' + t).onclick = () => setTool(t);
+    }
+
+    document.getElementById('btn-undo').onclick = () => {
+      if (!state.undoStack.length) return;
+      state.redoStack.push(JSON.stringify(state.items));
+      state.items = JSON.parse(state.undoStack.pop());
+      instancing.rebuild(state.items, lighting.isNight);
+      collisions.rebuild(state.items);
+    };
+    document.getElementById('btn-redo').onclick = () => {
+      if (!state.redoStack.length) return;
+      state.undoStack.push(JSON.stringify(state.items));
+      state.items = JSON.parse(state.redoStack.pop());
+      instancing.rebuild(state.items, lighting.isNight);
+      collisions.rebuild(state.items);
+    };
+
+    document.getElementById('btn-rot-snap').onclick = (e) => {
+      state.snap90 = !state.snap90;
+      e.target.textContent = `سناب 90°: ${state.snap90 ? 'مفعل' : 'حر'}`;
+    };
+    document.getElementById('btn-grid-snap').onclick = (e) => {
+      state.gridSnap = !state.gridSnap;
+      e.target.textContent = `شبكة: ${state.gridSnap ? 'مفعل' : 'معطل'}`;
+    };
+    document.getElementById('btn-weld-toggle').onclick = (e) => {
+      state.weldEnabled = !state.weldEnabled;
+      e.target.classList.toggle('active', state.weldEnabled);
+      e.target.textContent = state.weldEnabled ? 'مفعل (0.005)' : 'معطل';
+    };
+    document.getElementById('elev-slider').oninput = (e) => { state.elevation = parseFloat(e.target.value); };
+    document.getElementById('fog-slider').oninput = (e) => {
+      lighting.fogDensity = parseFloat(e.target.value);
+      lighting.apply(instancing);
+    };
+
+    // Asset Palette & Q Menu
+    let activeCat = 'all';
+    function selectAsset(id) {
+      state.selectedAsset = id;
+      document.getElementById('selected-name').textContent = ASSET_MAP[id].name;
+      if (state.tool === 'del' || state.tool === 'move' || state.tool === 'rot') setTool('drag');
+    }
+    function pushRecent(id) {
+      state.recents = [id, ...state.recents.filter(x => x !== id)].slice(0, 6);
+      renderQMenu();
+    }
+
+    function renderPalette() {
+      const tabs = document.getElementById('category-tabs');
+      tabs.innerHTML = '';
+      for (const c of CATEGORIES) {
+        const b = document.createElement('button');
+        b.textContent = c.label;
+        b.classList.toggle('active', activeCat === c.id);
+        b.onclick = () => { activeCat = c.id; renderPalette(); };
+        tabs.appendChild(b);
+      }
+      const list = document.getElementById('asset-list');
+      list.innerHTML = '';
+      const filtered = activeCat === 'all' ? ASSETS : ASSETS.filter(a => a.cat === activeCat);
+      for (const a of filtered) {
+        const b = document.createElement('button');
+        b.className = 'asset-btn';
+        b.innerHTML = `<span>${a.name}</span><small>${a.enterableShop ? 'دخول حر' : a.weldable ? 'تلاحم' : 'مفرد'}</small>`;
+        b.onclick = () => { selectAsset(a.id); renderPalette(); };
+        list.appendChild(b);
+      }
+    }
+
+    function toggleQMenu() {
+      const el = document.getElementById('q-menu');
+      el.classList.toggle('open');
+      if (el.classList.contains('open')) renderQMenu();
+    }
+    function renderQMenu() {
+      const rec = document.getElementById('q-recents');
+      rec.innerHTML = '<small style="color:var(--muted)">الأخيرة:</small>';
+      for (const id of state.recents) {
+        if (!ASSET_MAP[id]) continue;
+        const b = document.createElement('button');
+        b.textContent = ASSET_MAP[id].name;
+        b.onclick = () => { selectAsset(id); toggleQMenu(); };
+        rec.appendChild(b);
+      }
+      const query = document.getElementById('q-search').value.trim().toLowerCase();
+      const grid = document.getElementById('q-grid');
+      grid.innerHTML = '';
+      for (const a of ASSETS) {
+        if (query && !a.name.toLowerCase().includes(query) && !a.id.includes(query)) continue;
+        const b = document.createElement('button');
+        b.className = 'asset-btn';
+        b.innerHTML = `<span>${a.name}</span><small>${a.cat}</small>`;
+        b.onclick = () => { selectAsset(a.id); pushRecent(a.id); toggleQMenu(); };
+        grid.appendChild(b);
+      }
+    }
+    document.getElementById('btn-q-menu').onclick = toggleQMenu;
+    document.getElementById('q-close').onclick = toggleQMenu;
+    document.getElementById('q-search').oninput = renderQMenu;
+
+    // JSON Serializer / Loader
+    function serializeMap() {
+      return JSON.stringify({
+        version: 1,
+        globalSettings: {
+          noirPreview: lighting.noirPreview,
+          nightMode: lighting.mode,
+          fogDensity: lighting.fogDensity,
+          fogColor: '#' + lighting.fogColor.toString(16).padStart(6, '0')
+        },
+        items: state.items
+      }, null, 2);
+    }
+
+    document.getElementById('btn-save-json').onclick = () => {
+      document.getElementById('json-title').textContent = 'تصدير الخريطة (JSON)';
+      document.getElementById('json-area').value = serializeMap();
+      document.getElementById('json-apply').style.display = 'none';
+      document.getElementById('json-modal').classList.add('open');
+    };
+    document.getElementById('btn-load-json').onclick = () => {
+      document.getElementById('json-title').textContent = 'استيراد / لصق كود JSON';
+      document.getElementById('json-area').value = '';
+      document.getElementById('json-apply').style.display = 'inline-block';
+      document.getElementById('json-modal').classList.add('open');
+    };
+    document.getElementById('json-close').onclick = () => document.getElementById('json-modal').classList.remove('open');
+    document.getElementById('json-copy').onclick = () => {
+      navigator.clipboard?.writeText(document.getElementById('json-area').value);
+      showToast('تم نسخ JSON إلى الحافظة');
+    };
+    document.getElementById('json-download').onclick = () => {
+      const blob = new Blob([document.getElementById('json-area').value], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'soft-noir-city.json'; a.click();
+      URL.revokeObjectURL(url);
+    };
+    document.getElementById('json-apply').onclick = () => {
+      try {
+        const data = JSON.parse(document.getElementById('json-area').value);
+        if (data.globalSettings) {
+          lighting.noirPreview = !!data.globalSettings.noirPreview;
+          lighting.mode = data.globalSettings.nightMode || 'auto';
+          lighting.fogDensity = data.globalSettings.fogDensity ?? 0.008;
+          document.getElementById('btn-style-noir').classList.toggle('active', lighting.noirPreview);
+          document.getElementById('btn-night-mode').textContent = nightLabels[lighting.mode];
+          document.getElementById('fog-slider').value = lighting.fogDensity;
+          lighting.apply(instancing);
+        }
+        commitItems(Array.isArray(data.items) ? data.items : []);
+        document.getElementById('json-modal').classList.remove('open');
+        showToast('تم بناء المدينة من JSON');
+      } catch (err) {
+        showToast('خطأ في صيغة JSON');
+      }
+    };
+
+    // Restore draft if present
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+      if (saved && Array.isArray(saved.items)) {
+        lighting.noirPreview = !!saved.noir;
+        lighting.mode = saved.nightMode || 'auto';
+        lighting.fogDensity = saved.fogDensity ?? 0.008;
+        state.items = saved.items;
+        instancing.rebuild(state.items, lighting.computeNight());
+        collisions.rebuild(state.items);
+      }
+    } catch (_) {}
+
+    lighting.apply(instancing);
+    renderPalette();
+    selectAsset(state.selectedAsset);
+
+    // Main loop
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const speed = (keys.has('shift') ? 26 : 12) * dt;
+
+      if (state.mode === 'host') {
+        if (state.view2D) {
+          const panSpeed = (frustumSize / state.zoom2D) * 0.65 * dt;
+          if (keys.has('w')) camera2D.position.z -= panSpeed;
+          if (keys.has('s')) camera2D.position.z += panSpeed;
+          if (keys.has('a')) camera2D.position.x -= panSpeed;
+          if (keys.has('d')) camera2D.position.x += panSpeed;
+          camera2D.lookAt(camera2D.position.x, 0, camera2D.position.z);
+        } else {
+          const forward = new THREE.Vector3();
+          camera3D.getWorldDirection(forward);
+          forward.y = 0; forward.normalize();
+          const right = new THREE.Vector3().crossVectors(forward, camera3D.up).normalize();
+          if (keys.has('w')) orbit.target.addScaledVector(forward, speed);
+          if (keys.has('s')) orbit.target.addScaledVector(forward, -speed);
+          if (keys.has('d')) orbit.target.addScaledVector(right, speed);
+          if (keys.has('a')) orbit.target.addScaledVector(right, -speed);
+          if (keys.has('e') || keys.has(' ')) orbit.target.y += speed * 0.7;
+          if (keys.has('c')) orbit.target.y = Math.max(0, orbit.target.y - speed * 0.7);
+          orbit.update();
+        }
+      } else {
+        // Play / Explore Mode with solid collision + enterable shop doorway
+        const dir = new THREE.Vector3();
+        if (keys.has('w')) dir.z -= 1;
+        if (keys.has('s')) dir.z += 1;
+        if (keys.has('a')) dir.x -= 1;
+        if (keys.has('d')) dir.x += 1;
+        if (keys.has('arrowleft')) yaw += 2.0 * dt;
+        if (keys.has('arrowright')) yaw -= 2.0 * dt;
+        if (dir.lengthSq() > 0) {
+          dir.normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+          playerPos.addScaledVector(dir, (keys.has('shift') ? 13 : 7) * dt);
+        }
+        const resolved = collisions.resolveMove(playerPos);
+        playerPos.copy(resolved);
+        camera3D.position.copy(playerPos);
+        const lookTarget = playerPos.clone().add(new THREE.Vector3(Math.sin(yaw), Math.sin(pitch), -Math.cos(yaw)));
+        camera3D.lookAt(lookTarget);
+      }
+
+      const activeCam = state.view2D ? camera2D : camera3D;
+      composer.passes[0].camera = activeCam;
+      bloomPass.strength = lighting.isNight ? 0.52 : 0.0;
+      if (lighting.isNight || lighting.noirPreview) {
+        composer.render();
+      } else {
+        renderer.render(scene, activeCam);
+      }
+    }
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera3D.aspect = innerWidth / innerHeight;
+      camera3D.updateProjectionMatrix();
+      setZoom2D(state.zoom2D);
+      renderer.setSize(innerWidth, innerHeight);
+      composer.setSize(innerWidth, innerHeight);
+    });
+  </script>
+</body>
+</html>
